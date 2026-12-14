@@ -501,7 +501,6 @@ h3 {
   font-weight: 800;
   font-size: 1em;
   line-height: 1.2;
-  box-shadow: 0 0 0 1.5px var(--owner);
   white-space: nowrap;
 }
 .side-0 .cell-houses {
@@ -525,8 +524,8 @@ h3 {
   translate: 0 -50%;
 }
 .cell-houses svg {
-  width: 0.85em;
-  height: 0.85em;
+  width: 1.2em;
+  height: 1.2em;
   fill: var(--owner);
 }
 .owner-token {
