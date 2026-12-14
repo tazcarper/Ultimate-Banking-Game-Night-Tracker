@@ -285,7 +285,7 @@ describe('positions', () => {
     const s = run({ type: 'moveTo', player: 1, space: 9 });
     expect(s.players[1].position).toBe(9);
     expect(s.players[1].inJail).toBe(false);
-    expect(s.log.at(-1)?.text).toBe('Ship is on Jail (just visiting).');
+    expect(s.log.at(-1)?.text).toBe('Ship is Just Visiting Jail.');
   });
   it('follows property actions, Jail and Gridlock', () => {
     let s = run({ type: 'buy', player: 0, deed: 22 });

@@ -1,0 +1,530 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { BOARD, COLOR_HEX, DEED_BY_ID, DEED_SPACE, JAIL_SPACE } from '../data/game';
+import type { GameState } from '../engine/engine';
+import { TokenSprite, restFacing } from './TokenSprite';
+import type { BoardScene, TokenInfo } from './three/scene';
+import { play } from './sound';
+
+/**
+ * Direction tokens travel along the board map. 1 follows board order
+ * (GO → Mediterranean → Jail → Free Parking), the same way pieces move on the real board.
+ */
+export const MOVE_DIRECTION: 1 | -1 = 1;
+
+const N = BOARD.length;
+
+interface Point {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+function centre(board: HTMLElement, space: number): Point | null {
+  const el = board.querySelector<HTMLElement>(`[data-space="${space}"]`);
+  if (!el) return null;
+  const b = board.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  return {
+    x: r.left - b.left - board.clientLeft + r.width / 2,
+    y: r.top - b.top - board.clientTop + r.height / 2,
+    w: r.width,
+    h: r.height,
+  };
+}
+
+/** Spaces visited walking from `from` to `to` in the play direction (both ends included). */
+export function walkPath(from: number, to: number): number[] {
+  const path = [from];
+  let i = from;
+  while (i !== to && path.length <= N) {
+    i = (i + MOVE_DIRECTION + N) % N;
+    path.push(i);
+  }
+  return path;
+}
+
+interface Move {
+  id: number;
+  player: number;
+  path: number[];
+  fly: boolean;
+}
+interface Drop {
+  id: number;
+  deed: number;
+  level: number;
+  up: boolean;
+  delay: number;
+}
+
+let seq = 0;
+
+/**
+ * Board-level animations: tokens hopping space to space, houses dropping onto
+ * properties with a puff of smoke. Runs only when a new action is applied
+ * (not on undo or reload).
+ */
+/** Fractions of the fall time at which the smoke trail leaves a puff. */
+const TRAIL = [0.3, 0.45, 0.58, 0.68, 0.77, 0.85, 0.92];
+/** Length of the house-drop animation; it hits the ground 28% of the way in. */
+const HOUSE_MS = 1700;
+
+function webglAvailable() {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+const USE_3D = webglAvailable();
+
+/** Centre and diameter of each player's (invisible) token slot, for the 3D layer to aim at. */
+function tokenInfos(board: HTMLElement, state: GameState): TokenInfo[] {
+  const b = board.getBoundingClientRect();
+  return state.players.map((p) => {
+    const ghost = board.querySelector<HTMLElement>(`.tok[data-player="${p.id}"]`);
+    const r = ghost?.getBoundingClientRect();
+    const cell = centre(board, p.position);
+    return {
+      id: p.id,
+      token: p.token,
+      color: p.color,
+      current: state.turn === p.id && !state.over,
+      space: p.position,
+      facing: restFacing(p.position),
+      x: r ? r.left - b.left - board.clientLeft + r.width / 2 : (cell?.x ?? 0),
+      y: r ? r.top - b.top - board.clientTop + r.height / 2 : (cell?.y ?? 0),
+      size: ghost ? ghost.offsetWidth : 24,
+      visible: !p.bankrupt && !!r,
+    };
+  });
+}
+
+export function useBoardFx(state: GameState, stamp: number, board: HTMLElement | null) {
+  const prevPos = useRef(state.players.map((p) => p.position));
+  const prevJail = useRef(state.players.map((p) => p.inJail));
+  const prevStamp = useRef(stamp);
+  const [moves, setMoves] = useState<Move[]>([]);
+  const [drops, setDrops] = useState<Drop[]>([]);
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
+  const scene = useRef<BoardScene | null>(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  // Create the 3D scene once the canvas exists; keep it sized to the board.
+  useLayoutEffect(() => {
+    if (!canvas || !board) return;
+    let alive = true;
+    let cleanup = () => {};
+    // Three.js loads on demand, so the first screen doesn't wait for it.
+    import('./three/scene').then(({ BoardScene }) => {
+      if (!alive) return;
+      let sc: BoardScene;
+      try {
+        sc = new BoardScene(canvas);
+      } catch {
+        return;
+      }
+      scene.current = sc;
+      sc.onStep = () => play('step');
+      sc.onSound = (snd) => play(snd);
+      sc.provider = () => tokenInfos(board, stateRef.current);
+      const fit = () => {
+        sc.resize(board.clientWidth, board.clientHeight);
+        sc.sync(tokenInfos(board, stateRef.current));
+      };
+      fit();
+      const jailAt = centre(board, JAIL_SPACE);
+      if (jailAt && stateRef.current.players.some((p) => p.inJail)) sc.jail(jailAt, Math.min(jailAt.w, jailAt.h), 'static');
+      const ro = new ResizeObserver(fit);
+      ro.observe(board);
+      cleanup = () => {
+        ro.disconnect();
+        sc.dispose();
+        scene.current = null;
+      };
+    });
+    return () => {
+      alive = false;
+      cleanup();
+    };
+  }, [canvas, board]);
+
+  // Every render: re-aim tokens at their slots (stacks shift, the current token grows).
+  useLayoutEffect(() => {
+    if (scene.current && board) scene.current.sync(tokenInfos(board, state));
+  });
+
+  useLayoutEffect(() => {
+    const before = prevPos.current;
+    prevPos.current = state.players.map((p) => p.position);
+    const wasJailed = prevJail.current;
+    prevJail.current = state.players.map((p) => p.inJail);
+    const forward = stamp > prevStamp.current;
+    prevStamp.current = stamp;
+    if (!forward) {
+      scene.current?.jailMatch(state.players.some((p) => p.inJail));
+      return;
+    }
+
+    const newMoves: Move[] = [];
+    state.players.forEach((p, i) => {
+      if (before[i] === undefined || before[i] === p.position || p.bankrupt) return;
+      const toJail = p.inJail && p.position === JAIL_SPACE;
+      newMoves.push({
+        id: ++seq,
+        player: p.id,
+        path: toJail ? [before[i], p.position] : walkPath(before[i], p.position),
+        fly: toJail,
+      });
+    });
+    const sc = scene.current;
+    const moveTime = Math.max(0, ...newMoves.map((m) => (sc ? sc.tripMs(m.path.length - 1, m.fly, state.players[m.player].token) : moveDuration(m))));
+
+    const newDrops: Drop[] = [];
+    for (const f of state.fx) {
+      if (f.kind === 'built') newDrops.push({ id: ++seq, deed: f.deed, level: 1, up: true, delay: moveTime });
+      if (f.kind === 'level') newDrops.push({ id: ++seq, deed: f.deed, level: f.to, up: f.to > f.from, delay: moveTime + newDrops.length * 120 });
+    }
+
+    if (sc && board) {
+      for (const m of newMoves) {
+        const pts = m.path.map((s) => centre(board, s)).filter(Boolean) as Point[];
+        sc.move(m.player, pts, m.fly);
+      }
+      for (const d of newDrops) {
+        const at = centre(board, DEED_SPACE[d.deed]);
+        if (!at) continue;
+        const owner = state.props[d.deed].owner;
+        const color = owner !== null ? state.players[owner].color : COLOR_HEX[DEED_BY_ID[d.deed].color];
+        sc.build(
+          at,
+          Math.min(at.w, at.h),
+          color,
+          d.level,
+          d.up,
+          d.delay,
+          () => jolt(board, DEED_SPACE[d.deed]),
+          (snd) => play(snd),
+        );
+      }
+      const jailAt = centre(board, JAIL_SPACE);
+      const entered = state.players.some((p, i) => p.inJail && !wasJailed[i]);
+      const left = state.players.some((p, i) => !p.inJail && wasJailed[i]);
+      if (jailAt && entered) sc.jail(jailAt, Math.min(jailAt.w, jailAt.h), 'enter', moveTime);
+      else if (jailAt && left)
+        sc.jail(
+          jailAt,
+          Math.min(jailAt.w, jailAt.h),
+          'exit',
+          0,
+          state.players.some((p) => p.inJail),
+        );
+      return;
+    }
+    if (newMoves.length) setMoves((m) => [...m, ...newMoves]);
+    if (newDrops.length) setDrops((d) => [...d, ...newDrops]);
+  }, [state, stamp]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const moving = new Set(moves.map((m) => m.player));
+  return {
+    moving,
+    three: USE_3D,
+    layer: (board: HTMLElement | null) => (
+      <div className="board-fx" aria-hidden>
+        {USE_3D && <canvas ref={setCanvas} className="board-3d" />}
+        {board &&
+          moves.map((m) => <Mover key={m.id} board={board} move={m} state={state} onDone={() => setMoves((all) => all.filter((x) => x.id !== m.id))} />)}
+        {board &&
+          drops.map((d) => (
+            <HouseDrop
+              key={d.id}
+              board={board}
+              drop={d}
+              owner={state.props[d.deed].owner}
+              state={state}
+              onDone={() => setDrops((all) => all.filter((x) => x.id !== d.id))}
+            />
+          ))}
+      </div>
+    ),
+  };
+}
+
+/** The property cell takes the hit, and the whole board gives a tiny jolt. */
+function jolt(board: HTMLElement, space: number) {
+  board
+    .querySelector<HTMLElement>(`[data-space="${space}"]`)
+    ?.animate(
+      [
+        { transform: 'none' },
+        { transform: 'translateY(3px) scale(1.06, 0.9)', offset: 0.2 },
+        { transform: 'translateY(-2px) scale(0.97, 1.04)', offset: 0.5 },
+        { transform: 'translateY(1px) scale(1.01, 0.99)', offset: 0.75 },
+        { transform: 'none' },
+      ],
+      { duration: 420, easing: 'ease-out' },
+    );
+  board.animate(
+    [
+      { transform: 'none' },
+      { transform: 'translate(0, 2px)' },
+      { transform: 'translate(-1px, -1px)' },
+      { transform: 'translate(1px, 0)' },
+      { transform: 'none' },
+    ],
+    {
+      duration: 220,
+      easing: 'ease-out',
+    },
+  );
+}
+
+// ---- Token hops ----------------------------------------------------------
+// Built on the classic principles: anticipation (a crouch before leaving), squash and
+// stretch (stretched in the air, squashed on landing), slow in / slow out (the first and
+// last hops take longer than the cruise), arcs, follow-through (corners and the final
+// stop overshoot, then settle) and a secondary action (a dust puff at every landing).
+
+const ANTICIPATE = 170;
+const SETTLE = 380;
+const FLY = 820;
+
+/** Cruise time per hop: fewer spaces get slower, bouncier hops; long trips stay quick. */
+const hopMs = (steps: number) => Math.max(55, Math.min(150, 1200 / Math.max(1, steps)));
+/** Relative length of hop i: longer at both ends so the trip eases in and out. */
+const hopWeight = (i: number, steps: number) => (steps < 3 ? 1 : 1 + 0.9 * (1 - Math.sin((Math.PI * (i + 0.5)) / steps)) ** 2);
+
+function hopTimes(steps: number) {
+  const w = Array.from({ length: steps }, (_, i) => hopWeight(i, steps));
+  const unit = (hopMs(steps) * steps) / w.reduce((x, y) => x + y, 0);
+  return w.map((x) => x * unit * (steps < 3 ? 1.25 : 1.12));
+}
+
+function moveDuration(m: Move) {
+  if (m.fly) return FLY;
+  const steps = m.path.length - 1;
+  return ANTICIPATE + hopTimes(steps).reduce((x, y) => x + y, 0) + SETTLE - 120;
+}
+
+function dust(board: HTMLElement, layer: HTMLElement | null, pt: Point, big = false) {
+  const host = layer ?? board;
+  const d = document.createElement('span');
+  d.className = `dust${big ? ' big' : ''}`;
+  d.style.left = `${pt.x}px`;
+  d.style.top = `${pt.y + Math.min(pt.w, pt.h) * 0.18}px`;
+  d.innerHTML = '<i></i><i></i><i></i>' + (big ? '<i></i><i></i><b></b>' : '');
+  host.appendChild(d);
+  window.setTimeout(() => d.remove(), big ? 800 : 520);
+}
+
+function Mover({ board, move, state, onDone }: { board: HTMLElement; move: Move; state: GameState; onDone: () => void }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const p = state.players[move.player];
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const pts = move.path.map((s) => centre(board, s)).filter(Boolean) as Point[];
+    if (!el || pts.length < 2) return onDone();
+    const layer = el.parentElement;
+    const size = el.offsetWidth;
+    // translate → rotate → scale, so squash and stretch run along the token's nose.
+    const at = (pt: Point, lift: number, rot: number, sx = 1, sy = sx, offset?: number): Keyframe => ({
+      transform: `translate(${pt.x - size / 2}px, ${pt.y - size / 2 - lift}px) rotate(${rot}deg) scale(${sx}, ${sy})`,
+      ...(offset === undefined ? {} : { offset }),
+    });
+    // Heading (deg) the sprite faces, unwrapped so corners turn the short way.
+    let heading = restFacing(move.path[0]);
+    const turnTo = (deg: number) => {
+      const delta = ((((deg - heading) % 360) + 540) % 360) - 180;
+      heading += delta;
+      return heading;
+    };
+    const towards = (a: Point, b: Point) => Math.round((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI / 90) * 90;
+    const end = restFacing(move.path[move.path.length - 1]);
+    const timers: number[] = [];
+    const later = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
+
+    let frames: Keyframe[];
+    let duration: number;
+    const last = pts[pts.length - 1];
+    if (move.fly) {
+      // Off to Jail: a crouch, a big looping swoop, a heavy landing.
+      const a = pts[0];
+      const mid = { ...a, x: (a.x + last.x) / 2, y: (a.y + last.y) / 2 };
+      const start = heading;
+      const aim = turnTo(towards(a, last));
+      const fin = turnTo(end);
+      frames = [
+        at(a, 0, start, 1, 1, 0),
+        at(a, 0, start - 12, 0.8, 1.2, 0.16),
+        at(mid, 90, aim + 200, 1.7, 1.45, 0.52),
+        at(last, 6, aim + 360, 1.15, 0.9, 0.78),
+        at(last, 0, fin + 360, 0.7, 1.3, 0.85),
+        at(last, 0, fin + 360, 1.12, 0.92, 0.93),
+        at(last, 0, fin + 360, 1, 1, 1),
+      ];
+      duration = FLY;
+      later(FLY * 0.82, () => {
+        dust(board, layer, last, true);
+        play('thud');
+      });
+    } else {
+      const steps = pts.length - 1;
+      const times = hopTimes(steps);
+      const total = ANTICIPATE + times.reduce((x, y) => x + y, 0) + SETTLE;
+      const off = (ms: number) => Math.min(1, ms / total);
+      const lift = Math.min(22, pts[1].h * 0.42);
+      let t = 0;
+      frames = [at(pts[0], 0, heading, 1, 1, 0)];
+      // Anticipation: lean back and crouch before the first hop.
+      t += ANTICIPATE * 0.75;
+      frames.push(at(pts[0], -1, heading, 0.78, 1.18, off(t)));
+      t = ANTICIPATE;
+      for (let i = 1; i < pts.length; i++) {
+        const prev = pts[i - 1];
+        const pt = pts[i];
+        const before = heading;
+        const rot = turnTo(towards(prev, pt));
+        const swing = Math.sign(rot - before) * 16; // follow-through when turning a corner
+        const dur = times[i - 1];
+        const mid = { ...pt, x: (prev.x + pt.x) / 2, y: (prev.y + pt.y) / 2 };
+        // Take-off: stretch along the nose.
+        frames.push(at(prev, lift * 0.25, before + swing * 0.3, 1.18, 0.86, off(t + dur * 0.12)));
+        // Apex: higher means bigger (top-down), still stretched.
+        frames.push(at(mid, lift, rot + swing, 1.22, 1.06, off(t + dur * 0.5)));
+        // Touch-down: squash.
+        const final = i === pts.length - 1;
+        frames.push(at(pt, 0, rot, final ? 0.72 : 0.9, final ? 1.28 : 1.1, off(t + dur)));
+        t += dur;
+        const landAt = t;
+        later(landAt, () => {
+          play('step');
+          if (!final && (steps < 8 || i % 2 === 0)) dust(board, layer, pt);
+        });
+      }
+      // Settle: overshoot the stretch, turn to face along the side, then rest.
+      const fin = turnTo(end);
+      frames.push(at(last, 3, fin + 8, 1.14, 0.9, off(t + SETTLE * 0.3)));
+      frames.push(at(last, 0, fin - 3, 0.96, 1.04, off(t + SETTLE * 0.6)));
+      frames.push(at(last, 0, fin, 1, 1, 1));
+      duration = total;
+      later(t, () => dust(board, layer, last, true));
+    }
+    const anim = el.animate(frames, { duration, easing: 'linear', fill: 'forwards' });
+    anim.onfinish = () => {
+      el.classList.add('landed');
+      later(170, onDone);
+    };
+    return () => {
+      timers.forEach((x) => window.clearTimeout(x));
+      anim.cancel();
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <span ref={ref} className={`mover tok ${state.turn === p.id ? 'current' : ''}`} style={{ ['--pc' as string]: p.color }}>
+      <TokenSprite token={p.token} facing={0} />
+    </span>
+  );
+}
+
+function HouseDrop({ board, drop, owner, state, onDone }: { board: HTMLElement; drop: Drop; owner: number | null; state: GameState; onDone: () => void }) {
+  const [pt] = useState(() => centre(board, DEED_SPACE[drop.deed]));
+  useLayoutEffect(() => {
+    if (!pt) return onDone();
+    const timers: number[] = [];
+    const later = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
+    const impact = drop.delay + (drop.up ? HOUSE_MS * 0.28 : 0);
+    later(impact, () => {
+      play(drop.up ? 'thud' : 'down');
+      if (!drop.up) return;
+      // The property cell takes the hit, and the whole board gives a tiny jolt.
+      const cell = board.querySelector<HTMLElement>(`[data-space="${DEED_SPACE[drop.deed]}"]`);
+      cell?.animate(
+        [
+          { transform: 'none' },
+          { transform: 'translateY(3px) scale(1.06, 0.9)', offset: 0.2 },
+          { transform: 'translateY(-2px) scale(0.97, 1.04)', offset: 0.5 },
+          { transform: 'translateY(1px) scale(1.01, 0.99)', offset: 0.75 },
+          { transform: 'none' },
+        ],
+        { duration: 420, easing: 'ease-out' },
+      );
+      board.animate(
+        [
+          { transform: 'none' },
+          { transform: 'translate(0, 2px)' },
+          { transform: 'translate(-1px, -1px)' },
+          { transform: 'translate(1px, 0)' },
+          { transform: 'none' },
+        ],
+        { duration: 220, easing: 'ease-out' },
+      );
+    });
+    later(drop.delay + HOUSE_MS + 60, onDone);
+    return () => timers.forEach((x) => window.clearTimeout(x));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!pt) return null;
+  const color = owner !== null ? state.players[owner].color : COLOR_HEX[DEED_BY_ID[drop.deed].color];
+  const size = Math.max(22, Math.min(pt.w, pt.h) * 0.62);
+  // Fall from about one and a half cells above the property, not from the top of the board.
+  const fall = size * 2.8;
+  return (
+    <span
+      className={`drop ${drop.up ? 'up' : 'down'}`}
+      style={{
+        left: pt.x,
+        top: pt.y,
+        ['--s' as string]: `${size}px`,
+        ['--fall' as string]: `${fall}px`,
+        ['--hc' as string]: color,
+        animationDelay: `${drop.delay}ms`,
+        // Keep the house and its smoke inside the board, so top-row drops don't cover the player tiles.
+        clipPath: `inset(${-(pt.y - size / 2)}px -100vmax -100vmax -100vmax)`,
+      }}
+    >
+      {drop.up && (
+        <span className="trail">
+          {TRAIL.map((f, i) => (
+            <i
+              key={i}
+              style={{
+                ['--y' as string]: `${-fall * (1 - f ** 2.2)}px`,
+                ['--k' as string]: i % 2 ? 1 : -1,
+                animationDelay: `${drop.delay + f * HOUSE_MS * 0.28}ms`,
+              }}
+            />
+          ))}
+        </span>
+      )}
+      {drop.up && <span className="shadow" style={{ animationDelay: `${drop.delay}ms` }} />}
+      {drop.up && (
+        <span className="debris">
+          {[-1, 1, -0.5, 0.6, 0].map((dx, i) => (
+            <i key={i} style={{ ['--dx' as string]: dx, ['--h' as string]: 0.6 + (i % 3) * 0.3, animationDelay: `${drop.delay + HOUSE_MS * 0.28}ms` }} />
+          ))}
+        </span>
+      )}
+      <span className="smoke">
+        {Array.from({ length: 10 }, (_, i) => (
+          <i
+            key={i}
+            style={{
+              ['--dx' as string]: ((i % 5) - 2) * 0.45 * (i < 5 ? 1 : -0.8) + (i < 5 ? 0 : 0.2),
+              ['--dy' as string]: -0.1 - (i % 3) * 0.22 - (i < 5 ? 0 : 0.3),
+              animationDelay: `${drop.delay + (drop.up ? HOUSE_MS * 0.27 : 250) + (i % 5) * 20}ms`,
+            }}
+          />
+        ))}
+      </span>
+      <svg className="house" viewBox="0 0 40 40" style={{ animationDelay: `${drop.delay}ms` }}>
+        <path d="M20 3 L37 18 L33 18 L33 37 L7 37 L7 18 L3 18 Z" fill="var(--hc)" stroke="#0b1220" strokeWidth="2.5" strokeLinejoin="round" />
+        <rect x="16" y="25" width="8" height="12" fill="#0b1220" opacity="0.55" />
+        <text x="20" y="22" textAnchor="middle" fontSize="11" fontWeight="900" fill="#0b1220">
+          {drop.level}
+        </text>
+      </svg>
+    </span>
+  );
+}

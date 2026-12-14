@@ -1,32 +1,166 @@
-# Game Night Banker
+<div align="center">
 
-A web app that replaces the electronic banking unit from the Monopoly Ultimate Banking board game (US edition, 2015, B6677). You play on the physical board with real dice and tokens; the app keeps every balance, owner and rent level, and you tell it what happened instead of scanning cards.
+# 🎩 Game Night Banker
 
-## How it works
+**The banker for your Ultimate Banking game night, running in any browser.**
 
-- **Tap the space you landed on.** The sheet shows only the actions that apply: buy or auction an unowned property, pay rent to the owner, or raise the rent on your own.
-- **Event cards** are picked from a searchable grid. Cards that target a property or a player ask for it, and preview exactly what will change before you confirm.
-- **Quick actions** in the dock: Passed GO (+200), Event card, Location (pay 100 then pick the property), Jail, End turn.
-- **Auctions** run on a 5-second clock that restarts on every +20 bid. A manual-entry fallback is there too.
-- **Debt**: when a payment is more than a player's cash, they hand over properties at purchase price until it's covered. Bankruptcy ends the game and shows final standings.
-- **Undo anything** from the toolbar, the board centre or the history. The game saves in the browser after every action.
-- **Token positions**: tapping a space marks who is standing there (including Just Visiting and Free Parking), and tokens show on the board map.
-- The board centre always says what to change on the physical board, e.g. "Move the house on Boardwalk to level 3".
+Keep every balance, deed and rent level on a phone, tablet or laptop, without the beeping box in the middle of the table.
 
-Rules come from the rulebook plus the house rulings in [`docs/game-data/event-cards.md`](docs/game-data/event-cards.md).
+[![License: MIT](https://img.shields.io/badge/License-MIT-f5c84c.svg)](LICENSE)
+![Built with React](https://img.shields.io/badge/React-19-56B4E9?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
+![Fan made](https://img.shields.io/badge/fan--made-not%20official-CC79A7)
 
-## Develop
+<img src="docs/screenshots/desktop.jpg" alt="Game Night Banker on a laptop: player balances on the left, the board map in the middle, quick actions along the bottom" width="860">
+
+</div>
+
+---
+
+## 👋 What is this?
+
+The **MONOPOLY Ultimate Banking** board game comes with an electronic banking unit. You tap cards on it to pay rent, buy property and play Event cards. It works, but batteries die and the screen is small. Having one box in the middle of the table also means everyone keeps leaning over to read it.
+
+**Game Night Banker** is a fan-made web app that does the unit's job. You still play on the real board, roll the real dice and move the real tokens. Instead of scanning a card, you **tap the space you landed on**, and the app takes care of the money, ownership and rent levels.
+
+> [!IMPORTANT]
+> **This is a score tracker, not a game.** You need a copy of the board game to play. The app has no board, dice, tokens or rules to learn on its own. It only replaces the banking unit's bookkeeping.
+
+### ✨ Highlights
+
+| | |
+|---|---|
+| 🎯 **Tap where you landed** | Each space opens a card that shows only the moves that apply, like *Buy*, *Pay rent* or *Raise rent*. |
+| 🃏 **Event cards without scanning** | Search all 23 cards by name or effect, and see exactly what will change before you confirm. |
+| 🪙 **Money you can see move** | Coins fly from the payer to the owner and balances roll up or down, so nobody has to ask what just happened. |
+| 🏠 **Board sync hints** | After every move the app tells you what to change on the physical board, e.g. *"Move the house on Boardwalk to level 3."* |
+| 📍 **Token tracking** | Every player's token shows on the map, including **Just Visiting** and jailed players. |
+| ⏱️ **Timed auctions** | Each tap bids +20, and the 5-second clock restarts after every bid. |
+| ↶ **Undo anything** | Every action can be rolled back from the toolbar or the history. |
+| 💾 **Saves itself** | Close the tab and come back later. The game picks up where you left off. |
+| 📱 **Phone, tablet or laptop** | The layout adapts to whatever's on the table. Big buttons sit in thumb reach, and the screen stays awake. |
+| 🔊 **Sounds and haptics** | Ka-chings, fanfares and a little buzz on Android. Mute them in ⚙ Settings. |
+
+---
+
+## 🎲 How to play with it
+
+### 1. Set up the table
+
+1. Set up the board game as usual, but leave the banking unit in the box.
+2. Open the app, tap **2 to 4 tokens** in turn order and add names if you like.
+3. Tap **Start game**. Everyone gets **M1,500**.
+
+### 2. On your turn
+
+Roll, move your token on the real board, then tell the app where you landed:
+
+| You landed on… | Tap… | What the app does |
+|---|---|---|
+| 🏘️ **An unowned property** | that space on the map | **Buy** at the board price, or start an **Auction** |
+| 💸 **Someone else's property** | that space | **Pay rent** at its current level. Rent then climbs one level, up to level 5 |
+| 🏡 **Your own property** | that space | **Raise rent** one level |
+| ⭐ **An Event space** | the space, or **★ Event card** | Pick the card you drew and follow the prompts |
+| 📍 **A Location space** | the space, or **⌖ Location** | Pay M100, then tap the property you moved to |
+| ➜ **GO** (or passed it) | the GO corner, or **+200 Passed GO** | Collect M200 |
+| ▦ **Just Visiting** | the Jail corner | Marks your token as visiting. Nothing else happens |
+| ⛓ **Go to Jail** | the Go to Jail corner | Sends you to Jail. No GO salary |
+| 🅿️ **Free Parking** | the Free Parking corner | Relax, nothing happens |
+
+When you're done, tap **▶ End turn** and the next player lights up.
+
+> [!TIP]
+> The paying player defaults to **whoever's turn it is**. Need someone else? Tap their name in the "Who landed here?" row first.
+
+<div align="center">
+<img src="docs/screenshots/property.jpg" alt="A property card showing the five rent levels as a ladder with the current level lit" width="420">
+<img src="docs/screenshots/phone.jpg" alt="The app on a phone" width="200">
+</div>
+
+### 3. Event cards
+
+Tap **★ Event card**, then search or scroll for the card you drew. Try typing *rent*, *jail* or *swap*.
+
+- 🏠 **Cards that hit a property** ask you to pick it. They only list properties you're allowed to choose.
+- 👥 **Cards that involve another player** ask who.
+- 🧭 **Cards that move you** let you tap the property you moved to. You can then buy it, auction it or raise its rent. You never pay rent and never collect GO salary when an Event card moves you.
+- 👀 A green **preview** shows exactly what will happen before you tap **Play card**.
+
+<div align="center">
+<img src="docs/screenshots/events.jpg" alt="The searchable Event card picker" width="700">
+</div>
+
+### 4. Colour sets, auctions and Jail
+
+- 🌈 **Colour-set bonus:** when the last property in a colour set is bought, rent in that set jumps. It goes up **+2** if one player owns the whole set, or **+1** if the set is split between players. This only happens the first time the set is completed.
+- 🔨 **Auctions:** tap **Start auction**, then tap your own colour to bid. The highest bidder when the clock hits zero wins and pays automatically. Players in Jail can't bid. You can also enter a result by hand.
+- 🔒 **Jail:** pay M100, or tap **Rolled a double**. While you're in Jail you can't collect rent or bid in auctions.
+
+### 5. Running out of money
+
+If a payment is more than a player's cash, the app takes all their cash and then asks them to **hand over properties**. Each property counts at its purchase price, and any change comes back as cash. Properties go to the player you owe at their current rent level, or back to the bank if you owe the bank.
+
+If you can't cover the debt, you're **bankrupt** 💥 and the game ends. The app ranks everyone by cash plus property value. A tie goes to the player who owns the most expensive single property. 👑
+
+---
+
+## 📏 House rulings
+
+The rulebook leaves a few cases open. This app plays them like this:
+
+- **"That side of the board"** cards affect **every** owned property on that side, whoever owns it.
+- **Neighbours** are the nearest property on each side, skipping Event, Location and corner spaces and wrapping around corners. You can be your own neighbour.
+- **On the Run** makes the next two rent payments anyone makes cost level-1 rent.
+- **Love Is in the Air / Wibble Wobble:** both players collect M200.
+- **Swaps** (In the Money, Haunted House) keep each property's rent level and never trigger a colour-set bonus.
+- **Owner in Jail:** whoever lands on their property pays no rent, and the rent level doesn't rise.
+
+Need a different ruling for your table? Open a player's card and use **Adjust balance by hand**, or [open an issue](../../issues).
+
+---
+
+## 🛠️ For developers
 
 ```bash
 npm install
-npm run dev        # local dev server
-npm test           # rules engine tests
-npm run build      # static build in dist/
-npm run build:single  # one self-contained dist-single/index.html
+npm run dev           # start a local dev server
+npm test              # run the rules engine tests (Vitest)
+npm run build         # production build → dist/
+npm run build:single  # one self-contained HTML file → dist-single/index.html
 ```
 
-## Layout
+### 🧠 How it's built
 
-- `src/data/game.ts`: board (36 spaces), 22 Title Deeds, 23 Event cards.
-- `src/engine/engine.ts`: pure rules engine. The game is the player setup plus a list of actions; state is a replay, so undo just drops the last action.
-- `src/ui/`: React screens (setup, board, sheets, auction, debt, game over, effects and sounds).
+- **React 19 + TypeScript + Vite**, with no UI framework. The styling is hand-written CSS.
+- **`src/engine/engine.ts`** is a pure, UI-free rules engine. A game is stored as the player setup plus a list of actions, and the current state is a replay of that list. That's what makes unlimited undo and save/resume trivial.
+- **`src/data/game.ts`** holds the board layout (36 spaces), the 22 Title Deeds and the 23 Event cards for the 2015 US edition.
+- **`src/ui/`** holds the screens: setup, board map, property and Event sheets, auction, debt, game over, and the effects layer (coins, sounds, confetti).
+- Player colours use the colour-blind-safe Okabe–Ito palette, and animations respect `prefers-reduced-motion`.
+
+### 🚀 Deploying
+
+The repo is set up for **Vercel** (`vercel.json`). Import it at [vercel.com/new](https://vercel.com/new), and every push to `main` redeploys. Any static host works too: just serve `dist/`.
+
+### 🤝 Contributing
+
+Bug reports, house-rule toggles, other editions and translations are all welcome. Please keep game content limited to what the app needs to identify cards and spaces.
+
+---
+
+## ⚖️ Fan project notice
+
+**Game Night Banker is an unofficial, non-commercial fan project.** It is not affiliated with, endorsed by, sponsored by or approved by Hasbro, Inc.
+
+**MONOPOLY**, the **Ultimate Banking** name, the board design, property names, card titles and all related game elements are **trademarks and copyrights of Hasbro, Inc.** They appear here only to identify the game the app works with. No artwork, logos or audio from the game are included.
+
+This app is meant to be used **alongside a copy of the board game you own**. If you enjoy it, support the creators and [buy the game](https://shop.hasbro.com/). 🎲
+
+## 📄 License
+
+The **source code** is released under the [MIT License](LICENSE). The license does **not** cover Hasbro's trademarks or game content described above.
+
+<div align="center">
+
+Made with ❤️ for game night.
+
+</div>

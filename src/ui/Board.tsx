@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { BOARD, COLOR_HEX, DEED_BY_ID, type Space } from '../data/game';
-import type { GameState } from '../engine/engine';
-import { tokenIcon } from './common';
+import { rentFor, type GameState } from '../engine/engine';
+import { useBoardFx } from './BoardFx';
+import { TokenSprite, restFacing } from './TokenSprite';
 
 /** Grid position of each of the 36 spaces on a 10×10 ring (GO bottom-right, clockwise). */
 function pos(i: number): { row: number; col: number } {
@@ -20,14 +21,14 @@ const SPECIAL: Record<Exclude<Space['kind'], 'property'>, { icon: string; label:
   location: { icon: '⌖', label: 'Location' },
 };
 
-function Tokens({ state, index }: { state: GameState; index: number }) {
-  const here = state.players.filter((p) => !p.bankrupt && p.position === index);
+function Tokens({ state, index, hidden }: { state: GameState; index: number; hidden: Set<number> }) {
+  const here = state.players.filter((p) => !p.bankrupt && p.position === index && !hidden.has(p.id));
   if (!here.length) return null;
   return (
     <span className="tokens">
       {here.map((p) => (
-        <span key={p.id} className={`tok ${p.inJail ? 'jailed' : ''}`} style={{ ['--pc' as string]: p.color }} title={p.inJail ? `${p.name} (in Jail)` : p.name}>
-          {tokenIcon(p.token)}
+        <span key={p.id} data-player={p.id} className={`tok ${p.inJail ? 'jailed' : ''} ${state.turn === p.id && !state.over ? 'current' : ''}`} style={{ ['--pc' as string]: p.color }} title={p.inJail ? `${p.name} (in Jail)` : p.name}>
+          <TokenSprite token={p.token} facing={restFacing(index)} />
         </span>
       ))}
     </span>
@@ -40,17 +41,25 @@ export function Board({
   highlight,
   pickMode,
   flash,
+  stamp,
   children,
+  bare,
 }: {
   state: GameState;
+  /** Action count: animations run only when it goes up. */
+  stamp: number;
   onSpace: (index: number) => void;
   highlight?: Set<number>;
   pickMode?: boolean;
   flash?: Set<number>;
   children?: ReactNode;
+  /** Cells only: no tokens and no animation layer (the Animation Lab draws its own). */
+  bare?: boolean;
 }) {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const fx = useBoardFx(state, stamp, el);
   return (
-    <div className={`board ${pickMode ? 'picking' : ''}`}>
+    <div className={`board ${pickMode ? 'picking' : ''} ${fx.three ? 'three' : ''}`} ref={setEl} data-bare={bare ? '' : undefined}>
       {BOARD.map((space, i) => {
         const { row, col } = pos(i);
         const corner = i % 9 === 0;
@@ -60,6 +69,7 @@ export function Board({
           return (
             <button
               key={i}
+              data-space={i}
               className={`cell special ${space.kind} ${corner ? 'corner' : ''}`}
               style={style}
               onClick={() => onSpace(i)}
@@ -68,7 +78,7 @@ export function Board({
             >
               <span className="cell-icon">{s.icon}</span>
               <span className="cell-label">{s.label}</span>
-              <Tokens state={state} index={i} />
+              {!bare && <Tokens state={state} index={i} hidden={fx.moving} />}
             </button>
           );
         }
@@ -78,33 +88,39 @@ export function Board({
         return (
           <button
             key={i}
+            data-space={i}
             className={`cell prop ${owner ? 'owned' : ''} ${highlight?.has(deed.id) ? 'hl' : ''} ${flash?.has(deed.id) ? 'flash' : ''}`}
             style={{ ...style, ['--band' as string]: COLOR_HEX[deed.color], ['--owner' as string]: owner?.color ?? 'transparent' }}
             onClick={() => onSpace(i)}
-            aria-label={`${deed.name}${owner ? `, owned by ${owner.name}, rent level ${prop.level}` : `, unowned, ${deed.price}`}`}
+            aria-label={`${deed.name}${owner ? `, owned by ${owner.name}, ${prop.level} ${prop.level === 1 ? 'house' : 'houses'}, rent ${rentFor(state, deed.id)}` : `, unowned, ${deed.price}`}`}
           >
-            <span className="band" />
+            <span className="band">
+              {owner && (
+                <span className="cell-houses" aria-hidden title={`${prop.level} ${prop.level === 1 ? 'house' : 'houses'}`}>
+                  <svg viewBox="0 0 10 10">
+                    <path d="M5 1 L9.5 5 H8 V9 H2 V5 H0.5 Z" />
+                  </svg>
+                  {prop.level}
+                </span>
+              )}
+            </span>
             <span className="cell-num">{deed.id}</span>
             <span className="cell-name">{deed.short}</span>
             {owner ? (
-              <span className="cell-owner">
-                <span className="owner-token">{tokenIcon(owner.token)}</span>
-                <span className="pips" aria-hidden>
-                  {[1, 2, 3, 4, 5].map((l) => (
-                    <i key={l} className={l <= prop.level ? 'on' : ''} />
-                  ))}
-                </span>
+              <span className="cell-rent" title={`Rent M${rentFor(state, deed.id)}`}>
+                M{rentFor(state, deed.id)}
               </span>
             ) : (
               <span className="cell-price">M{deed.price}</span>
             )}
-            <Tokens state={state} index={i} />
+            {!bare && <Tokens state={state} index={i} hidden={fx.moving} />}
           </button>
         );
       })}
       <div className="board-center" data-fx="bank">
         {children}
       </div>
+      {!bare && fx.layer(el)}
     </div>
   );
 }

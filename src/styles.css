@@ -483,30 +483,40 @@ h3 {
   color: var(--gold);
   font-weight: 700;
 }
-.cell-owner {
-  display: flex;
-  flex-direction: column;
+.cell-houses {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  display: inline-flex;
   align-items: center;
-  gap: 1px;
+  gap: 0.15em;
+  padding: 0.05em 0.4em 0.05em 0.3em;
+  border-radius: 99px;
+  background: rgba(10, 10, 14, 0.82);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.9em;
+  line-height: 1.2;
+  box-shadow: 0 0 0 1.5px var(--owner);
+  white-space: nowrap;
+}
+.cell-houses svg {
+  width: 0.85em;
+  height: 0.85em;
+  fill: var(--owner);
 }
 .owner-token {
   font-size: 1.3em;
   line-height: 1;
 }
-.pips {
-  display: flex;
-  gap: 1px;
-}
-.pips i {
-  width: 0.55em;
-  height: 0.55em;
-  min-width: 3px;
-  min-height: 3px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.2);
-}
-.pips i.on {
-  background: var(--gold);
+.cell-rent {
+  padding: 0.05em 0.45em;
+  border-radius: 99px;
+  background: var(--owner);
+  color: #121014;
+  font-weight: 800;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
 }
 @container (max-width: 560px) {
   .cell-name,
@@ -519,7 +529,8 @@ h3 {
   .cell-num {
     font-size: 1.05em;
   }
-  .cell-price {
+  .cell-price,
+  .cell-rent {
     font-size: 0.85em;
   }
   .owner-token {
@@ -1347,12 +1358,12 @@ h3 {
 .confetti i {
   position: absolute;
   top: -20px;
-  left: calc((var(--i) * 37 % 100) * 1%);
+  left: calc(mod(var(--i) * 37, 100) * 1%);
   width: 8px;
   height: 14px;
   background: var(--c);
   border-radius: 2px;
-  animation: fall calc(2.2s + (var(--i) * 13 % 10) * 0.12s) linear calc((var(--i) * 7 % 10) * 0.08s) both;
+  animation: fall calc(2.2s + mod(var(--i) * 13, 10) * 0.12s) linear calc(mod(var(--i) * 7, 10) * 0.08s) both;
 }
 .gameover .confetti i {
   animation-iteration-count: infinite;
@@ -1437,16 +1448,6 @@ h3 {
   grid-area: total;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
-}
-
 /* Tokens standing on a space */
 .tokens {
   position: absolute;
@@ -1485,4 +1486,636 @@ h3 {
     font-size: 9px;
     border-width: 1.5px;
   }
+}
+
+/* ---------- Token pick (setup) ---------- */
+.token-card.on .token-icon {
+  animation: tokenPick 0.9s linear;
+}
+.token-card .token-icon {
+  display: inline-block;
+  transition: transform 0.2s;
+}
+.token-card:not(.on) .token-pick:hover .token-icon {
+  transform: translateY(-4px) rotate(-6deg);
+}
+.token-card.on .token-icon {
+  filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--pc) 70%, transparent));
+}
+@keyframes tokenPick {
+  0% {
+    transform: scale(1);
+    animation-timing-function: ease-out;
+  }
+  12% {
+    transform: translateY(4px) scale(1.25, 0.72);
+    animation-timing-function: cubic-bezier(0.2, 0.9, 0.4, 1);
+  }
+  40% {
+    transform: translateY(-34px) scale(0.86, 1.22) rotate(200deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5);
+  }
+  62% {
+    transform: translateY(0) scale(1, 1) rotate(360deg);
+    animation-timing-function: ease-out;
+  }
+  70% {
+    transform: translateY(2px) scale(1.3, 0.7) rotate(360deg);
+  }
+  82% {
+    transform: translateY(-6px) scale(0.92, 1.1) rotate(360deg);
+  }
+  91% {
+    transform: translateY(0) scale(1.05, 0.96) rotate(360deg);
+  }
+  100% {
+    transform: scale(1) rotate(360deg);
+  }
+}
+.token-card.on {
+  animation: cardGlow 0.8s ease;
+}
+@keyframes cardGlow {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--pc) 80%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 22px transparent;
+  }
+}
+.token-order {
+  animation: pop 0.45s 0.15s cubic-bezier(0.34, 1.6, 0.64, 1) both;
+}
+.burst {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  pointer-events: none;
+}
+.burst i {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px;
+  border-radius: 50%;
+  background: var(--pc);
+  animation: burst 0.7s ease-out both;
+  transform: rotate(calc(var(--k) * 36deg)) translateY(0);
+}
+.burst i:nth-child(odd) {
+  background: var(--gold);
+  width: 5px;
+  height: 5px;
+}
+@keyframes burst {
+  0% {
+    opacity: 1;
+    transform: rotate(calc(var(--k) * 36deg)) translateY(-10px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(calc(var(--k) * 36deg)) translateY(-62px) scale(0.3);
+  }
+}
+
+/* ---------- Board animations ---------- */
+.board-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+.mover {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  will-change: transform;
+}
+@container (min-width: 561px) {
+  .mover {
+    width: 30px;
+    height: 30px;
+    font-size: 16px;
+  }
+}
+.mover.landed {
+  animation: none;
+  filter: drop-shadow(0 0 10px var(--pc));
+}
+.drop {
+  position: absolute;
+  width: var(--s);
+  height: var(--s);
+  margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
+}
+.drop .house {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.5));
+  transform-origin: 50% 100%;
+}
+.drop.up .house {
+  animation: houseDrop 1.7s linear both;
+}
+/* Fall (stretched, accelerating), smash into a squash, rebound with a hop, settle with a
+   wobble, hold, then hop and shrink into the cell's level pips. */
+@keyframes houseDrop {
+  0% {
+    transform: translateY(calc(var(--fall) * -1)) rotate(-10deg) scale(0.9, 1.1);
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.5);
+  }
+  6% {
+    opacity: 1;
+  }
+  27% {
+    transform: translateY(-4px) rotate(-2deg) scale(0.82, 1.3);
+    animation-timing-function: linear;
+  }
+  28% {
+    transform: translateY(0) rotate(0) scale(1, 1);
+    animation-timing-function: ease-out;
+  }
+  32% {
+    transform: translateY(0) scale(1.45, 0.58);
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.4, 1);
+  }
+  41% {
+    transform: translateY(calc(var(--s) * -0.42)) scale(0.88, 1.16) rotate(4deg);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.6);
+  }
+  49% {
+    transform: translateY(0) scale(1.16, 0.86) rotate(0);
+    animation-timing-function: ease-out;
+  }
+  54% {
+    transform: translateY(0) scale(0.97, 1.04) rotate(-5deg);
+  }
+  59% {
+    transform: rotate(3.5deg);
+  }
+  64% {
+    transform: rotate(-2deg);
+  }
+  69% {
+    transform: rotate(0.8deg) scale(1);
+  }
+  84% {
+    transform: translateY(0) rotate(0) scale(1);
+    opacity: 1;
+    animation-timing-function: ease-in;
+  }
+  90% {
+    transform: translateY(calc(var(--s) * -0.18)) scale(0.9, 1.12);
+    opacity: 1;
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: translateY(calc(var(--s) * 0.3)) scale(0.2);
+    opacity: 0;
+  }
+}
+/* A shadow that darkens and tightens as the house closes in: the audience sees it coming. */
+.drop .shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: calc(var(--s) * 1.1);
+  height: calc(var(--s) * 0.32);
+  margin-left: calc(var(--s) * -0.55);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.55), transparent);
+  opacity: 0;
+  animation: houseShadow 1.7s linear both;
+}
+@keyframes houseShadow {
+  0% {
+    transform: scale(2.2);
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.5);
+  }
+  28% {
+    transform: scale(0.95);
+    opacity: 1;
+  }
+  32% {
+    transform: scale(1.35, 1);
+  }
+  41% {
+    transform: scale(0.75);
+    opacity: 0.6;
+  }
+  49%,
+  84% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+}
+.drop .debris {
+  position: absolute;
+  left: 50%;
+  bottom: 8%;
+}
+.drop .debris i {
+  position: absolute;
+  width: calc(var(--s) * 0.12);
+  height: calc(var(--s) * 0.12);
+  border-radius: 2px;
+  background: var(--hc);
+  border: 1px solid #0b1220;
+  opacity: 0;
+  animation: debris 0.6s cubic-bezier(0.2, 0.6, 0.4, 1) forwards;
+}
+@keyframes debris {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0);
+  }
+  45% {
+    transform: translate(calc(var(--dx) * var(--s) * 0.6), calc(var(--h) * var(--s) * -0.7)) rotate(200deg);
+    animation-timing-function: ease-in;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--dx) * var(--s) * 0.95), calc(var(--s) * 0.15)) rotate(420deg);
+  }
+}
+.drop.down .house {
+  animation: houseCrumble 1.2s ease both;
+}
+@keyframes houseCrumble {
+  0% {
+    transform: scale(1.1);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  25%,
+  45% {
+    transform: rotate(-6deg);
+  }
+  35%,
+  55% {
+    transform: rotate(6deg);
+  }
+  100% {
+    transform: translateY(10px) scale(0.5, 0.2);
+    opacity: 0;
+  }
+}
+.smoke {
+  position: absolute;
+  left: 50%;
+  bottom: 4%;
+}
+.smoke i {
+  position: absolute;
+  width: calc(var(--s) * 0.55);
+  height: calc(var(--s) * 0.55);
+  margin: calc(var(--s) * -0.275);
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 38%, #fbf8f2, #cfc9bd 55%, rgba(150, 144, 134, 0.6) 66%, transparent 72%);
+  opacity: 0;
+  animation: puff 1.1s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+.trail {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+}
+.trail i {
+  position: absolute;
+  width: calc(var(--s) * 0.5);
+  height: calc(var(--s) * 0.5);
+  margin: calc(var(--s) * -0.25);
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 40%, rgba(240, 236, 228, 0.85), rgba(180, 174, 164, 0.5) 60%, transparent 72%);
+  opacity: 0;
+  transform: translateY(var(--y));
+  animation: trail 0.8s ease-out forwards;
+}
+@keyframes trail {
+  0% {
+    opacity: 0.9;
+    transform: translate(0, var(--y)) scale(0.5);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--k) * var(--s) * 0.25), calc(var(--y) - var(--s) * 0.4)) scale(1.5);
+  }
+}
+.drop.down .smoke i {
+  background: radial-gradient(circle at 40% 40%, #a08a70, #6b5a48 60%, transparent 72%);
+}
+@keyframes puff {
+  0% {
+    opacity: 0.95;
+    transform: translate(0, 0) scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--dx) * var(--s)), calc(var(--dy) * var(--s))) scale(2);
+  }
+}
+
+/* ---------- Token sprites ---------- */
+.sprite {
+  display: inline-block;
+  width: 1.2em;
+  height: 1.2em;
+  overflow: visible;
+  vertical-align: middle;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.45));
+  transition: transform 0.25s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.tok .sprite {
+  width: 92%;
+  height: 92%;
+}
+.sprite .rotor {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.mover .sprite .rotor,
+.token-card.on .sprite .rotor,
+.center-token .sprite .rotor {
+  animation: rotor 0.28s linear infinite;
+}
+@keyframes rotor {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- Current player's token ---------- */
+.tok.current {
+  position: relative;
+  z-index: 2;
+  width: max(3em, 40px);
+  height: max(3em, 40px);
+  margin: -12px -2px 0;
+  border-width: 2.5px;
+  box-shadow: 0 0 0 0 var(--pc), 0 4px 10px rgba(0, 0, 0, 0.55);
+  animation: pop 0.4s cubic-bezier(0.34, 1.6, 0.64, 1) both, turnPulse 1.6s 0.4s ease-out infinite;
+}
+.tok.current .sprite {
+  animation: idleBreath 2.4s ease-in-out infinite;
+}
+.tok.current .sprite .rotor {
+  animation: rotor 0.9s linear infinite;
+}
+@keyframes turnPulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--pc) 75%, transparent), 0 4px 10px rgba(0, 0, 0, 0.55);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 9px transparent, 0 4px 10px rgba(0, 0, 0, 0.55);
+  }
+}
+/* Idle "breathing" so the piece whose turn it is never looks frozen. */
+@keyframes idleBreath {
+  0%,
+  100% {
+    scale: 1;
+    translate: 0 0;
+  }
+  50% {
+    scale: 1.07 0.95;
+    translate: 0 1px;
+  }
+}
+@container (max-width: 560px) {
+  .tok.current {
+    width: 22px;
+    height: 22px;
+    font-size: 12px;
+    margin: -3px -1px 0;
+    border-width: 2px;
+  }
+}
+@container (min-width: 561px) {
+  .mover.current {
+    width: 40px;
+    height: 40px;
+    font-size: 21px;
+  }
+}
+.mover.landed::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid var(--pc);
+  animation: landRing 0.45s ease-out both;
+}
+@keyframes landRing {
+  from {
+    transform: scale(0.8);
+    opacity: 1;
+  }
+  to {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+/* Dust kicked up where a token lands. */
+.dust {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.dust i {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 40%, rgba(245, 240, 230, 0.9), rgba(180, 172, 160, 0.4) 65%, transparent 72%);
+  animation: dustPuff 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.dust i:nth-child(1) {
+  --dx: -1;
+}
+.dust i:nth-child(2) {
+  --dx: 1;
+}
+.dust i:nth-child(3) {
+  --dx: 0;
+  --up: 1;
+}
+.dust i:nth-child(4) {
+  --dx: -1.6;
+}
+.dust i:nth-child(5) {
+  --dx: 1.6;
+}
+.dust.big i {
+  width: 13px;
+  height: 13px;
+  margin: -6.5px;
+  animation-duration: 0.7s;
+}
+.dust b {
+  position: absolute;
+  width: 34px;
+  height: 12px;
+  margin: -6px -17px;
+  border-radius: 50%;
+  border: 2px solid rgba(240, 236, 228, 0.6);
+  animation: dustRing 0.5s ease-out both;
+}
+@keyframes dustPuff {
+  from {
+    opacity: 1;
+    transform: translate(0, 0) scale(0.5);
+  }
+  to {
+    opacity: 0;
+    transform: translate(calc(var(--dx, 0) * 14px), calc(-4px - var(--up, 0) * 8px)) scale(1.6);
+  }
+}
+@keyframes dustRing {
+  from {
+    opacity: 1;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+.mover .sprite {
+  animation: none;
+}
+.mover.tok .sprite .rotor {
+  animation: rotor 0.22s linear infinite;
+}
+
+/* ---------- 3D layer ---------- */
+.board-3d {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+/* In 3D the DOM tokens only hold each token's place; the 3D layer draws them. */
+.board.three .tok {
+  visibility: hidden;
+  animation: none;
+}
+
+/* ---------- Animation Lab ---------- */
+.lab {
+  min-height: 100dvh;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lab-head h1 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+.lab-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .lab-body {
+    grid-template-columns: 1fr;
+  }
+}
+.lab-board .board {
+  max-width: min(100%, calc(100dvh - 90px));
+}
+.lab-status {
+  font-weight: 700;
+  font-size: clamp(0.8rem, 2.4cqi, 1.1rem);
+  text-align: center;
+  color: var(--muted);
+  padding: 0 12px;
+}
+.lab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+}
+.lab-panel h2 {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.lab-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lab-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lab-opt {
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.lab-opt.on {
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 14%, transparent);
+}
+.lab-panel input[type='range'] {
+  width: 100%;
+  accent-color: var(--gold);
+}
+.lab-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.lab-row .btn {
+  flex: 1;
+}
+.lab-check {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: fit-content;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.setup-lab {
+  align-self: center;
+  margin-top: 4px;
 }

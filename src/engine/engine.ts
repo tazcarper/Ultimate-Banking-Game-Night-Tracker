@@ -61,6 +61,7 @@ export interface Debt {
 export type Fx =
   | { kind: 'transfer'; from: Creditor; to: Creditor; amount: number }
   | { kind: 'level'; deed: number; from: number; to: number }
+  | { kind: 'built'; deed: number }
   | { kind: 'fanfare'; text: string }
   | { kind: 'jail'; player: PlayerId }
   | { kind: 'bankrupt'; player: PlayerId };
@@ -273,8 +274,9 @@ export function apply(prev: GameState, action: Action): GameState {
       requireActive(s, action.player);
       if (s.players[action.player].inJail) throw new GameError(`${name(s, action.player)} is in Jail. Get out first.`);
       setPosition(s, action.player, action.space);
-      const here = BOARD[action.space].kind === 'jail' ? 'Jail (just visiting)' : spaceName(action.space);
-      s.log.push({ text: `${name(s, action.player)} is on ${here}.` });
+      s.log.push({
+        text: BOARD[action.space].kind === 'jail' ? `${name(s, action.player)} is Just Visiting Jail.` : `${name(s, action.player)} is on ${spaceName(action.space)}.`,
+      });
       break;
     }
     case 'goToJail': {
@@ -546,6 +548,7 @@ function bankrupt(s: GameState) {
 function acquire(s: GameState, player: PlayerId, deedId: number, text: string) {
   const deed = DEED_BY_ID[deedId];
   s.props[deedId] = { owner: player, level: 1 };
+  s.fx.push({ kind: 'built', deed: deedId });
   s.log.push({ text, boardHint: `Put a house on level 1 of ${deed.name}.` });
   // Colour-set bonus: only the first time every property in the set is owned.
   const members = SET_MEMBERS[deed.color];
