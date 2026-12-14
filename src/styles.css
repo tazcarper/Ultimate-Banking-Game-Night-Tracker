@@ -1989,3 +1989,17 @@ h3 {
 .mover.tok .sprite .rotor {
   animation: rotor 0.22s linear infinite;
 }
+
+/* ---------- 3D layer ---------- */
+.board-3d {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+/* In 3D the DOM tokens only hold each token's place; the 3D layer draws them. */
+.board.three .tok {
+  visibility: hidden;
+  animation: none;
+}

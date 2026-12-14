@@ -27,7 +27,7 @@ function Tokens({ state, index, hidden }: { state: GameState; index: number; hid
   return (
     <span className="tokens">
       {here.map((p) => (
-        <span key={p.id} className={`tok ${p.inJail ? 'jailed' : ''} ${state.turn === p.id && !state.over ? 'current' : ''}`} style={{ ['--pc' as string]: p.color }} title={p.inJail ? `${p.name} (in Jail)` : p.name}>
+        <span key={p.id} data-player={p.id} className={`tok ${p.inJail ? 'jailed' : ''} ${state.turn === p.id && !state.over ? 'current' : ''}`} style={{ ['--pc' as string]: p.color }} title={p.inJail ? `${p.name} (in Jail)` : p.name}>
           <TokenSprite token={p.token} facing={restFacing(index)} />
         </span>
       ))}
@@ -54,9 +54,9 @@ export function Board({
   children?: ReactNode;
 }) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
-  const fx = useBoardFx(state, stamp);
+  const fx = useBoardFx(state, stamp, el);
   return (
-    <div className={`board ${pickMode ? 'picking' : ''}`} ref={setEl}>
+    <div className={`board ${pickMode ? 'picking' : ''} ${fx.three ? 'three' : ''}`} ref={setEl}>
       {BOARD.map((space, i) => {
         const { row, col } = pos(i);
         const corner = i % 9 === 0;

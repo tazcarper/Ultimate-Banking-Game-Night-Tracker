@@ -33,7 +33,7 @@ function tone(freq: number, start: number, dur: number, type: OscillatorType = '
   o.stop(t + dur + 0.02);
 }
 
-export type Sfx = 'tap' | 'coin' | 'kaching' | 'up' | 'down' | 'fanfare' | 'jail' | 'error' | 'bid' | 'tick' | 'win' | 'step' | 'thud' | 'pick';
+export type Sfx = 'tap' | 'coin' | 'kaching' | 'up' | 'down' | 'fanfare' | 'jail' | 'error' | 'bid' | 'tick' | 'win' | 'step' | 'thud' | 'pick' | 'pop';
 
 export function play(sfx: Sfx) {
   if (sfx !== 'tick' && sfx !== 'step' && 'vibrate' in navigator) navigator.vibrate?.(sfx === 'error' ? [30, 40, 30] : sfx === 'fanfare' || sfx === 'win' ? [20, 30, 60] : 12);
@@ -57,6 +57,7 @@ export function play(sfx: Sfx) {
     case 'fanfare': [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, i * 0.11, 0.3, 'triangle', 0.1)); break;
     case 'step': tone(520 + Math.random() * 120, 0, 0.04, 'triangle', 0.03); break;
     case 'thud': tone(110, 0, 0.18, 'sine', 0.22); tone(70, 0.02, 0.25, 'sine', 0.18); break;
+    case 'pop': tone(380 + Math.random() * 160, 0, 0.07, 'sine', 0.12); tone(760, 0.02, 0.05, 'triangle', 0.04); break;
     case 'pick': [660, 880, 1175].forEach((f, i) => tone(f, i * 0.05, 0.12, 'triangle', 0.08)); break;
     case 'win': [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.12, 0.45, 'triangle', 0.1)); break;
   }

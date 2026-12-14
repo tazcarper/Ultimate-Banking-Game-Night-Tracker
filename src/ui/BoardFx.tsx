@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { BOARD, COLOR_HEX, DEED_BY_ID, DEED_SPACE, JAIL_SPACE } from '../data/game';
 import type { GameState } from '../engine/engine';
 import { TokenSprite, restFacing } from './TokenSprite';
+import type { BoardScene, TokenInfo } from './three/scene';
 import { play } from './sound';
 
 /**
@@ -25,8 +26,8 @@ function centre(board: HTMLElement, space: number): Point | null {
   const b = board.getBoundingClientRect();
   const r = el.getBoundingClientRect();
   return {
-    x: r.left - b.left + r.width / 2,
-    y: r.top - b.top + r.height / 2,
+    x: r.left - b.left - board.clientLeft + r.width / 2,
+    y: r.top - b.top - board.clientTop + r.height / 2,
     w: r.width,
     h: r.height,
   };
@@ -69,11 +70,88 @@ const TRAIL = [0.3, 0.45, 0.58, 0.68, 0.77, 0.85, 0.92];
 /** Length of the house-drop animation; it hits the ground 28% of the way in. */
 const HOUSE_MS = 1700;
 
-export function useBoardFx(state: GameState, stamp: number) {
+function webglAvailable() {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+const USE_3D = webglAvailable();
+
+/** Centre and diameter of each player's (invisible) token slot, for the 3D layer to aim at. */
+function tokenInfos(board: HTMLElement, state: GameState): TokenInfo[] {
+  const b = board.getBoundingClientRect();
+  return state.players.map((p) => {
+    const ghost = board.querySelector<HTMLElement>(`.tok[data-player="${p.id}"]`);
+    const r = ghost?.getBoundingClientRect();
+    const cell = centre(board, p.position);
+    return {
+      id: p.id,
+      token: p.token,
+      color: p.color,
+      current: state.turn === p.id && !state.over,
+      space: p.position,
+      facing: restFacing(p.position),
+      x: r ? r.left - b.left - board.clientLeft + r.width / 2 : (cell?.x ?? 0),
+      y: r ? r.top - b.top - board.clientTop + r.height / 2 : (cell?.y ?? 0),
+      size: ghost ? ghost.offsetWidth : 24,
+      visible: !p.bankrupt && !!r,
+    };
+  });
+}
+
+export function useBoardFx(state: GameState, stamp: number, board: HTMLElement | null) {
   const prevPos = useRef(state.players.map((p) => p.position));
   const prevStamp = useRef(stamp);
   const [moves, setMoves] = useState<Move[]>([]);
   const [drops, setDrops] = useState<Drop[]>([]);
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
+  const scene = useRef<BoardScene | null>(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  // Create the 3D scene once the canvas exists; keep it sized to the board.
+  useLayoutEffect(() => {
+    if (!canvas || !board) return;
+    let alive = true;
+    let cleanup = () => {};
+    // Three.js loads on demand, so the first screen doesn't wait for it.
+    import('./three/scene').then(({ BoardScene }) => {
+      if (!alive) return;
+      let sc: BoardScene;
+      try {
+        sc = new BoardScene(canvas);
+      } catch {
+        return;
+      }
+      scene.current = sc;
+      sc.onStep = () => play('step');
+      sc.provider = () => tokenInfos(board, stateRef.current);
+      const fit = () => {
+        sc.resize(board.clientWidth, board.clientHeight);
+        sc.sync(tokenInfos(board, stateRef.current));
+      };
+      fit();
+      const ro = new ResizeObserver(fit);
+      ro.observe(board);
+      cleanup = () => {
+        ro.disconnect();
+        sc.dispose();
+        scene.current = null;
+      };
+    });
+    return () => {
+      alive = false;
+      cleanup();
+    };
+  }, [canvas, board]);
+
+  // Every render: re-aim tokens at their slots (stacks shift, the current token grows).
+  useLayoutEffect(() => {
+    if (scene.current && board) scene.current.sync(tokenInfos(board, state));
+  });
 
   useLayoutEffect(() => {
     const before = prevPos.current;
@@ -93,38 +171,40 @@ export function useBoardFx(state: GameState, stamp: number) {
         fly: toJail,
       });
     });
-    const moveTime = Math.max(0, ...newMoves.map((m) => moveDuration(m)));
+    const sc = scene.current;
+    const moveTime = Math.max(0, ...newMoves.map((m) => (sc ? sc.tripMs(m.path.length - 1, m.fly) : moveDuration(m))));
 
     const newDrops: Drop[] = [];
     for (const f of state.fx) {
-      if (f.kind === 'built')
-        newDrops.push({
-          id: ++seq,
-          deed: f.deed,
-          level: 1,
-          up: true,
-          delay: moveTime,
-        });
-      if (f.kind === 'level')
-        newDrops.push({
-          id: ++seq,
-          deed: f.deed,
-          level: f.to,
-          up: f.to > f.from,
-          delay: moveTime + newDrops.length * 90,
-        });
+      if (f.kind === 'built') newDrops.push({ id: ++seq, deed: f.deed, level: 1, up: true, delay: moveTime });
+      if (f.kind === 'level') newDrops.push({ id: ++seq, deed: f.deed, level: f.to, up: f.to > f.from, delay: moveTime + newDrops.length * 120 });
+    }
+
+    if (sc && board) {
+      for (const m of newMoves) {
+        const pts = m.path.map((s) => centre(board, s)).filter(Boolean) as Point[];
+        sc.move(m.player, pts, m.fly);
+      }
+      for (const d of newDrops) {
+        const at = centre(board, DEED_SPACE[d.deed]);
+        if (!at) continue;
+        const owner = state.props[d.deed].owner;
+        const color = owner !== null ? state.players[owner].color : COLOR_HEX[DEED_BY_ID[d.deed].color];
+        sc.build(at, Math.min(at.w, at.h), color, d.level, d.up, d.delay, () => jolt(board, DEED_SPACE[d.deed]), (snd) => play(snd));
+      }
+      return;
     }
     if (newMoves.length) setMoves((m) => [...m, ...newMoves]);
     if (newDrops.length) setDrops((d) => [...d, ...newDrops]);
-  }, [state, stamp]);
+  }, [state, stamp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const moving = new Set(moves.map((m) => m.player));
-  const pendingDeeds = new Set(drops.map((d) => d.deed));
   return {
     moving,
-    pendingDeeds,
+    three: USE_3D,
     layer: (board: HTMLElement | null) => (
       <div className="board-fx" aria-hidden>
+        {USE_3D && <canvas ref={setCanvas} className="board-3d" />}
         {board &&
           moves.map((m) => <Mover key={m.id} board={board} move={m} state={state} onDone={() => setMoves((all) => all.filter((x) => x.id !== m.id))} />)}
         {board &&
@@ -141,6 +221,24 @@ export function useBoardFx(state: GameState, stamp: number) {
       </div>
     ),
   };
+}
+
+/** The property cell takes the hit, and the whole board gives a tiny jolt. */
+function jolt(board: HTMLElement, space: number) {
+  board.querySelector<HTMLElement>(`[data-space="${space}"]`)?.animate(
+    [
+      { transform: 'none' },
+      { transform: 'translateY(3px) scale(1.06, 0.9)', offset: 0.2 },
+      { transform: 'translateY(-2px) scale(0.97, 1.04)', offset: 0.5 },
+      { transform: 'translateY(1px) scale(1.01, 0.99)', offset: 0.75 },
+      { transform: 'none' },
+    ],
+    { duration: 420, easing: 'ease-out' },
+  );
+  board.animate([{ transform: 'none' }, { transform: 'translate(0, 2px)' }, { transform: 'translate(-1px, -1px)' }, { transform: 'translate(1px, 0)' }, { transform: 'none' }], {
+    duration: 220,
+    easing: 'ease-out',
+  });
 }
 
 // ---- Token hops ----------------------------------------------------------
