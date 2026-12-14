@@ -70,10 +70,16 @@ function ship() {
   g.add(mesh(new RoundedBoxGeometry(0.46, 0.18, 0.26, 3, 0.05), mat('#ffffff'), -0.1, 0.36, 0));
   g.add(mesh(new RoundedBoxGeometry(0.16, 0.12, 0.22, 3, 0.04), mat('#ffffff'), 0.12, 0.47, 0));
   g.add(mesh(new THREE.BoxGeometry(0.02, 0.05, 0.2), GLASS(), 0.205, 0.49, 0));
+  const stacks: THREE.Object3D[] = [];
   for (const x of [-0.24, -0.06]) {
     g.add(mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.2, 14), mat('#e23b3b'), x, 0.53, 0));
     g.add(mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.05, 14), mat('#1a1a1f'), x, 0.64, 0));
+    const top = new THREE.Object3D(); // where funnel smoke comes out
+    top.position.set(x, 0.68, 0);
+    g.add(top);
+    stacks.push(top);
   }
+  g.userData.stacks = stacks;
   return g;
 }
 

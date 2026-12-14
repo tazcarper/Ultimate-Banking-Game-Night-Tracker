@@ -81,6 +81,8 @@ const CAR_BRAKE = 0.16;
 const ROLL = 700;
 /** The car's burnout before it launches. */
 const BURNOUT = 600;
+/** Extra time the jet spends on its take-off run and climb-out. */
+const TAKEOFF = 600;
 const JAIL_DRIVE = 950;
 /** Unwrap `to` so that it is the closest angle (deg) to `from`. */
 const near = (from: number, to: number) => from + ((((to - from) % 360) + 540) % 360) - 180;
@@ -125,6 +127,8 @@ interface Tok {
   trailClock: number;
   rearPrev: { x: number; z: number }[] | null;
   prevSpeed: number;
+  smokeClock: number;
+  grow: number;
 }
 
 interface Particle {
@@ -306,6 +310,8 @@ export class BoardScene {
       trailClock: 0,
       rearPrev: null,
       prevSpeed: 0,
+      smokeClock: 0,
+      grow: 1,
     };
   }
 
@@ -336,7 +342,7 @@ export class BoardScene {
   static tripMs(steps: number, fly: boolean, token: string) {
     const ground = token === 'car' || token === 'ship';
     if (fly) return ground ? 260 + JAIL_DRIVE + 320 : 1000;
-    return 260 + Math.min(1900, 380 + steps * 62) + (token === 'jet' ? CIRCLE + ROLL : 0) + (token === 'car' ? BURNOUT - 260 : 0) + 320;
+    return 260 + Math.min(1900, 380 + steps * 62) + (token === 'jet' ? CIRCLE + ROLL + TAKEOFF : 0) + (token === 'car' ? BURNOUT - 260 : 0) + 320;
   }
 
   /** Move a token along screen points (cell centres), ending in its resting slot. */
@@ -759,8 +765,8 @@ export class BoardScene {
             this.skidFrom(t, size, 0.5);
           }
           if (info.token === 'helicopter') rotor = lerp(rotor, 28, a);
-          if (info.token === 'jet') height = size * 0.1 * a;
-          t.sq.x = lerp(t.sq.x, 0.82, 0.25);
+          // The jet waits on the runway, engines spooling up; everything else crouches to spring off.
+          if (info.token !== 'jet') t.sq.x = lerp(t.sq.x, 0.82, 0.25);
           if (a > 0.6 && trip.ticks <= 0 && trip.ticks !== -1) {
             trip.ticks = -1;
             if (info.token === 'car')
@@ -829,10 +835,12 @@ export class BoardScene {
             }
           } else if (flying) {
             const alt = info.token === 'jet' ? size * 1.15 : size * 0.95;
-            const up = smooth(clamp01(u / 0.22));
+            // The jet rolls down the runway first, then climbs out gently, growing as it rises.
+            const climb = clamp01((moveEl - 260) / Math.min(1000, trip.dur * 0.75 - 260));
+            const up = info.token === 'jet' ? smooth(climb) : smooth(clamp01(u / 0.22));
             const down = trip.circle ? 1 : smooth(clamp01((1 - u) / 0.22));
             height = alt * Math.min(up, down);
-            if (info.token === 'jet') pitch = u < 0.25 ? -10 * (1 - u / 0.25) : 0;
+            if (info.token === 'jet') pitch = climb > 0 && climb < 1 ? -9 * Math.sin(Math.PI * climb) : 0; // nose up through the climb
             else {
               pitch = 14 * Math.min(1, speed / 18); // nose down to fly forward
               rotor = 30;
@@ -858,7 +866,9 @@ export class BoardScene {
           }
           // Banking into turns, from how fast the heading is changing.
           const turnRate = (t.heading.v || 0) / 360; // turns per second
-          bank += Math.max(-1, Math.min(1, turnRate)) * (info.token === 'jet' ? 70 : info.token === 'helicopter' ? 30 : info.token === 'car' ? -14 : -10);
+          // The jet only banks once it is well off the ground, so take-off is straight and level.
+          const jetAir = info.token === 'jet' ? clamp01(height / (size * 0.6)) : 1;
+          bank += Math.max(-1, Math.min(1, turnRate)) * (info.token === 'jet' ? 70 * jetAir : info.token === 'helicopter' ? 30 : info.token === 'car' ? -14 : -10);
           const after = el - trip.pre - trip.dur;
           if (u >= 1 && after < trip.circle) {
             // Jet: a full banking circle that starts and ends short of the space, descending
@@ -897,8 +907,7 @@ export class BoardScene {
             // Touchdown and rollout: brakes on, slowing to a stop right on the space.
             const k = (after - trip.circle) / trip.roll;
             if (!trip.landed) {
-              trip.landed = true;
-              t.sq.v -= 2.5;
+              trip.landed = true; // wheels kiss the runway: no squash, it would read as a size pop
               const h = t.heading.x * D2R;
               for (const side of [-1, 1])
                 this.puff(t.root.position.x - Math.sin(h) * side * size * 0.2, 2, t.root.position.z + Math.cos(h) * side * size * 0.2, {
@@ -912,6 +921,7 @@ export class BoardScene {
                 });
               this.onStep();
             }
+            height = 0; // on the runway: no climbing back to cruise height (that was the size pop)
             const p2 = dist(cruise + trip.cut * (1 - (1 - k) ** 2));
             targetX = this.wx(p2.x);
             targetZ = this.wz(p2.y);
@@ -920,6 +930,7 @@ export class BoardScene {
           } else if (u >= 1) {
             // Settle into the resting slot.
             const k = clamp01((after - trip.circle - trip.roll) / trip.post);
+            if (trip.circle) height = 0;
             targetX = lerp(this.wx(lastPt.x), this.wx(info.x), smooth(k));
             targetZ = lerp(this.wz(lastPt.y), this.wz(info.y), smooth(k));
             heading = near(t.heading.x, info.facing);
@@ -1003,7 +1014,7 @@ export class BoardScene {
     const breathe = info.current && !trip ? Math.sin(idle * 0.42) * 0.045 : 0;
     // Only the jet and the helicopter leave the board; on their turn they hover.
     const airborne = info.token === 'jet' || info.token === 'helicopter';
-    const hover = info.current && !trip && airborne ? (Math.sin(idle * 0.42) * 0.5 + 0.5) * size * 0.12 : 0;
+    const hover = info.current && !trip && info.token === 'helicopter' ? (Math.sin(idle * 0.42) * 0.5 + 0.5) * size * 0.12 : 0;
     // The boat always floats: a slow bob, roll and pitch, out of step with each other.
     const floating = info.token === 'ship' && !trip;
     const shipRock = floating ? Math.sin(idle * 0.3) * 6 : 0;
@@ -1045,13 +1056,44 @@ export class BoardScene {
     t.root.rotation.y = -t.heading.x * D2R;
     t.lift.position.y = height + hover + bob;
     // Fliers grow as they climb towards the camera, and shrink back as they land.
+    // Eased so nothing ever snaps between sizes.
     const grow = airborne ? 1 + (Math.max(0, height + hover) / size) * 0.55 : 1;
-    t.model.scale.setScalar(size * 0.95 * grow);
+    t.grow = lerp(t.grow, grow, Math.min(1, dt * 10));
+    t.model.scale.setScalar(size * 0.95 * t.grow);
     t.lift.rotation.z = -(t.pitch.x + shipPitch) * D2R; // positive pitch = nose down
     t.lift.rotation.x = (t.bank.x + shipRock) * D2R;
     const idling = info.token === 'car' && info.current && !trip ? Math.sin(this.now * 0.09) * 0.012 : 0;
     const sq = t.sq.x + breathe + idling;
     t.squash.scale.set(1 / Math.sqrt(Math.max(0.3, sq)), sq, 1 / Math.sqrt(Math.max(0.3, sq)));
+
+    // Ship funnels: steady puffs while under way (faster with speed), a lazy wisp on its turn.
+    const stacks = t.model.userData.stacks as THREE.Object3D[] | undefined;
+    if (stacks && t.root.visible) {
+      const sp = Math.hypot(t.px.v, t.pz.v);
+      const under = !!trip && this.now - trip.start > trip.pre;
+      const every = under ? Math.max(0.07, 0.16 - sp / size / 200) : info.current ? 0.55 : Infinity;
+      t.smokeClock += dt;
+      if (t.smokeClock > every) {
+        t.smokeClock = 0;
+        t.model.updateMatrixWorld(true);
+        const h = t.heading.x * D2R;
+        const back = under ? Math.min(60, sp * 0.25) : 4;
+        stacks.forEach((top, i) => {
+          const w = new THREE.Vector3();
+          top.getWorldPosition(w);
+          this.puff(w.x, w.y, w.z, {
+            n: 1,
+            size: size * (0.11 + i * 0.02),
+            life: under ? 0.9 : 1.4,
+            opacity: 0.75,
+            color: '#e9e6e1',
+            vel: [-Math.cos(h) * back + (Math.random() - 0.5) * 4, size * 0.5, -Math.sin(h) * back + (Math.random() - 0.5) * 4],
+            rise: size * 0.4,
+            drag: 1.2,
+          });
+        });
+      }
+    }
 
     const rotorObj = t.model.userData.rotor as THREE.Object3D | undefined;
     if (rotorObj) rotorObj.rotation.y += t.rotorSpeed * dt;
