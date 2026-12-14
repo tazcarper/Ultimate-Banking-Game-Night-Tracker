@@ -10,6 +10,9 @@ import { Players } from './Players';
 import { ActorPicker, PropertySheet } from './PropertySheet';
 import { Sheet, money, tokenIcon } from './common';
 import { play } from './sound';
+import { navigate } from './router';
+import { SyncDot } from './SyncDot';
+import type { SyncStatus } from './store';
 import { TokenSprite } from './TokenSprite';
 
 type Ui =
@@ -37,17 +40,30 @@ export function Game({
   dispatch: rawDispatch,
   undo,
   reset,
+  gameName,
+  sync,
+  notice,
+  clearNotice,
 }: {
   state: GameState;
   actionCount: number;
   dispatch: (a: Action) => string | null;
   undo: () => void;
   reset: () => void;
+  gameName: string;
+  sync: SyncStatus;
+  notice: string | null;
+  clearNotice: () => void;
 }) {
   const [ui, setUi] = useState<Ui>(null);
   const [pick, setPick] = useState<{ actor: number } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const turn = state.players[state.turn];
+  useEffect(() => {
+    if (!notice) return;
+    setToast({ id: Date.now(), text: notice });
+    clearNotice();
+  }, [notice, clearNotice]);
 
   const dispatch = useCallback(
     (a: Action) => {
@@ -129,10 +145,19 @@ export function Game({
   return (
     <div className="game">
       <header className="topbar">
-        <div className="brand">
+        <a
+          className="brand"
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            navigate('/');
+          }}
+          title="All games"
+        >
           <span className="logo-badge small">M</span>
-          <span>Banker</span>
-        </div>
+          <span className="brand-name">{gameName}</span>
+          <SyncDot sync={sync} />
+        </a>
         {state.onTheRun > 0 && <span className="pill warn">On the Run: {state.onTheRun} level-1 rent{state.onTheRun > 1 ? 's' : ''} left</span>}
         <div className="topbar-actions">
           <button className="icon-btn" onClick={doUndo} disabled={actionCount === 0} aria-label="Undo last action" title="Undo">
@@ -268,7 +293,7 @@ export function Game({
       )}
       {ui?.kind === 'auction' && <Auction state={state} deedId={ui.deed} dispatch={dispatch} onClose={close} />}
       {ui?.kind === 'history' && <HistorySheet state={state} onUndo={doUndo} onClose={close} />}
-      {ui?.kind === 'menu' && <MenuSheet onNewGame={newGame} onClose={close} />}
+      {ui?.kind === 'menu' && <MenuSheet onNewGame={newGame} onClose={close} sync={sync} />}
       {state.debt && <DebtSheet state={state} dispatch={dispatch} onUndo={doUndo} />}
 
       <FxLayer fx={state.fx} stamp={actionCount} />

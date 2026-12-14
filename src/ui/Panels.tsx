@@ -3,6 +3,8 @@ import { COLOR_HEX, DEED_BY_ID, GO_SALARY, JAIL_FEE, spaceName } from '../data/g
 import { can, netWorth, ownedBy, standings, type Action, type GameState } from '../engine/engine';
 import { Sheet, money, tokenIcon } from './common';
 import { isMuted, setMuted } from './sound';
+import { navigate } from './router';
+import type { SyncStatus } from './store';
 import { TokenSprite } from './TokenSprite';
 
 /** Blocking sheet shown while a player owes more than their cash. */
@@ -145,7 +147,14 @@ export function HistorySheet({ state, onUndo, onClose }: { state: GameState; onU
   );
 }
 
-export function MenuSheet({ onNewGame, onClose }: { onNewGame: () => void; onClose: () => void }) {
+const SAVE_TEXT: Record<SyncStatus, string> = {
+  device: 'This game saves on this device after every action, so you can close the tab and come back.',
+  saving: 'Saving to the cloud…',
+  saved: 'Saved to the cloud after every action. Open this page on another device to pick up the same game.',
+  offline: "Can't reach the cloud right now. Moves are saved on this device and will upload when the connection is back.",
+};
+
+export function MenuSheet({ onNewGame, onClose, sync }: { onNewGame: () => void; onClose: () => void; sync: SyncStatus }) {
   const [muted, setM] = useState(isMuted());
   const [confirm, setConfirm] = useState(false);
   return (
@@ -160,17 +169,20 @@ export function MenuSheet({ onNewGame, onClose }: { onNewGame: () => void; onClo
         >
           {muted ? '🔇 Sound off' : '🔊 Sound on'}
         </button>
+        <button className="btn secondary" onClick={() => navigate('/')}>
+          All games
+        </button>
         {confirm ? (
           <button className="btn primary danger" onClick={onNewGame}>
-            Yes, end this game and start over
+            Yes, wipe this game and pick players again
           </button>
         ) : (
           <button className="btn secondary" onClick={() => setConfirm(true)}>
-            New game…
+            Restart this game…
           </button>
         )}
       </div>
-      <p className="muted">The game saves on this device after every action, so you can close the tab and come back.</p>
+      <p className="muted">{SAVE_TEXT[sync]}</p>
     </Sheet>
   );
 }

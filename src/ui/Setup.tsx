@@ -5,7 +5,7 @@ import { play } from './sound';
 import { START_CASH } from '../data/game';
 import { TokenSprite } from './TokenSprite';
 
-export function Setup({ onStart }: { onStart: (p: PlayerSetup[]) => void }) {
+export function Setup({ name, onStart, onBack }: { name: string; onStart: (p: PlayerSetup[]) => void; onBack: () => void }) {
   // Selected tokens in turn order.
   const [order, setOrder] = useState<string[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
@@ -28,9 +28,12 @@ export function Setup({ onStart }: { onStart: (p: PlayerSetup[]) => void }) {
   return (
     <div className="setup">
       <div className="setup-hero">
+        <button className="btn ghost small setup-back" onClick={onBack}>
+          ← All games
+        </button>
         <div className="logo-badge">M</div>
-        <h1>Game Night Banker</h1>
-        <p>A fan-made banker for the Ultimate Banking board game. Pick 2 to 4 tokens in the order you'll play.</p>
+        <h1>{name}</h1>
+        <p>Pick 2 to 4 tokens in the order you'll play.</p>
       </div>
       <div className="token-grid">
         {TOKENS.map((t, i) => {
