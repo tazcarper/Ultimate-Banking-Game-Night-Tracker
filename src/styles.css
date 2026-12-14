@@ -2914,3 +2914,61 @@ h3 {
     bottom: auto;
   }
 }
+.hm-lead {
+  font-family: var(--serif);
+  font-size: 1.05rem;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.hm-go-text b {
+  font-size: 1.9rem;
+}
+.hm-go-text small {
+  margin-top: 4px;
+  text-transform: none;
+  letter-spacing: 0.02em;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 0.8rem;
+}
+.rename {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.rename label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.rename input {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.05rem;
+}
+.rename input:focus {
+  outline: 2px solid var(--gold);
+}
+.hm-go {
+  justify-content: space-between;
+  padding: 12px 16px 12px 20px;
+}
+.hm-go-arrow {
+  transform: scaleX(-1);
+  animation-name: hm-arrow-r;
+}
+@keyframes hm-arrow-r {
+  from {
+    transform: scaleX(-1) translateX(0);
+  }
+  to {
+    transform: scaleX(-1) translateX(-7px);
+  }
+}

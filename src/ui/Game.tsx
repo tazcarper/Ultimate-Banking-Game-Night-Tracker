@@ -44,6 +44,7 @@ export function Game({
   reset,
   gameId,
   gameName,
+  onRename,
   sync,
   notice,
   clearNotice,
@@ -55,6 +56,7 @@ export function Game({
   reset: () => void;
   gameId: string;
   gameName: string;
+  onRename: (name: string) => void;
   sync: SyncStatus;
   notice: string | null;
   clearNotice: () => void;
@@ -303,7 +305,7 @@ export function Game({
       {ui?.kind === 'auction' && <Auction state={state} deedId={ui.deed} dispatch={dispatch} onClose={close} />}
       {ui?.kind === 'history' && <HistorySheet state={state} onUndo={doUndo} onClose={close} />}
       {ui?.kind === 'share' && <ShareSheet id={gameId} name={gameName} onClose={close} />}
-      {ui?.kind === 'menu' && <MenuSheet onNewGame={newGame} onClose={close} sync={sync} />}
+      {ui?.kind === 'menu' && <MenuSheet onNewGame={newGame} onClose={close} sync={sync} name={gameName} onRename={onRename} />}
       {state.debt && <DebtSheet state={state} dispatch={dispatch} onUndo={doUndo} />}
 
       <FxLayer fx={state.fx} stamp={actionCount} />

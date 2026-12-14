@@ -31,7 +31,6 @@ function outcome(id: string): { over: boolean; winner?: string } {
 /** Start a game, join one by its code, or pick up one this device has played. */
 export function Home() {
   const [games, setGames] = useState(() => Local.list());
-  const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -43,7 +42,7 @@ export function Home() {
 
   const create = (e: React.FormEvent) => {
     e.preventDefault();
-    startNewGame(name);
+    startNewGame();
   };
   const results = useMemo(() => new Map(games.map((g) => [g.id, outcome(g.id)])), [games]);
   const playing = games.filter((g) => !results.get(g.id)?.over);
@@ -134,32 +133,31 @@ export function Home() {
       <div className="hm-cards">
         <form className="hm-card hm-start" onSubmit={create}>
           <div className="hm-band">
-            <small>Title deed</small>
+            <small>Host a game</small>
             <b>New game</b>
           </div>
           <div className="hm-body">
-            <label htmlFor="game-name">Name your game</label>
-            <input id="game-name" value={name} maxLength={60} placeholder="optional" onChange={(e) => setName(e.target.value)} autoComplete="off" />
+            <p className="hm-lead">Pick your tokens, then share the game code so everyone can follow along.</p>
             <button className="hm-go" type="submit" onClick={() => play('kaching')}>
+              <span className="hm-go-text">
+                <b>Start game</b>
+                <small>Everyone begins with M1,500</small>
+              </span>
               <svg className="hm-go-arrow" viewBox="0 0 64 32" aria-hidden>
                 <path d="M2 16 L22 2 V10 H62 V22 H22 V30 Z" />
               </svg>
-              <span className="hm-go-text">
-                <small>Collect M1,500 as you</small>
-                <b>Pass GO!</b>
-              </span>
             </button>
-            <p className="hm-fine">You'll get a code to share, like squid-juggles-pancakes.</p>
+            <p className="hm-fine">You can name the game later from its menu.</p>
           </div>
         </form>
 
         <form className="hm-card hm-join" onSubmit={join}>
           <div className="hm-band">
-            <small>Got a code?</small>
+            <small>Already playing?</small>
             <b>Join a game</b>
           </div>
           <div className="hm-body">
-            <label htmlFor="game-code">Game code or link</label>
+            <label htmlFor="game-code">Enter the game code</label>
             <input
               id="game-code"
               value={code}
@@ -173,9 +171,9 @@ export function Home() {
               spellCheck={false}
             />
             <button className="hm-join-btn" type="submit" disabled={!normalizeCode(code) || joining}>
-              {joining ? 'Joining…' : 'Take a seat →'}
+              {joining ? 'Finding game…' : 'Join game →'}
             </button>
-            {joinError ? <p className="home-error small">{joinError}</p> : <p className="hm-fine">Type the code, or paste the link someone shared.</p>}
+            {joinError ? <p className="home-error small">{joinError}</p> : <p className="hm-fine">Ask the host for their three-word code, or paste their link.</p>}
           </div>
         </form>
       </div>

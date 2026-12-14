@@ -34,6 +34,7 @@ function GameApp({ id }: { id: string }) {
       reset={g.reset}
       gameId={id}
       gameName={g.name}
+      onRename={g.setName}
       sync={g.sync}
       notice={g.notice}
       clearNotice={g.clearNotice}

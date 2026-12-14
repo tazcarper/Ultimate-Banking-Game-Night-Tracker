@@ -155,11 +155,40 @@ const SAVE_TEXT: Record<SyncStatus, string> = {
   offline: "Can't reach the cloud right now. Moves are saved on this device and will upload when the connection is back.",
 };
 
-export function MenuSheet({ onNewGame, onClose, sync }: { onNewGame: () => void; onClose: () => void; sync: SyncStatus }) {
+export function MenuSheet({
+  onNewGame,
+  onClose,
+  sync,
+  name,
+  onRename,
+}: {
+  onNewGame: () => void;
+  onClose: () => void;
+  sync: SyncStatus;
+  name: string;
+  onRename: (name: string) => void;
+}) {
+  const [draft, setDraft] = useState(name);
+  const saveName = () => {
+    const n = draft.trim().slice(0, 60);
+    if (n && n !== name) onRename(n);
+    else setDraft(name);
+  };
   const [muted, setM] = useState(isMuted());
   const [confirm, setConfirm] = useState(false);
   return (
     <Sheet title="Menu" onClose={onClose}>
+      <form
+        className="rename"
+        onSubmit={(e) => {
+          e.preventDefault();
+          saveName();
+          (document.activeElement as HTMLElement | null)?.blur();
+        }}
+      >
+        <label htmlFor="rename">Game name</label>
+        <input id="rename" value={draft} maxLength={60} onChange={(e) => setDraft(e.target.value)} onBlur={saveName} autoComplete="off" />
+      </form>
       <div className="actions">
         <button
           className="btn secondary"
