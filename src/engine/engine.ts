@@ -273,8 +273,9 @@ export function apply(prev: GameState, action: Action): GameState {
       requireActive(s, action.player);
       if (s.players[action.player].inJail) throw new GameError(`${name(s, action.player)} is in Jail. Get out first.`);
       setPosition(s, action.player, action.space);
-      const here = BOARD[action.space].kind === 'jail' ? 'Jail (just visiting)' : spaceName(action.space);
-      s.log.push({ text: `${name(s, action.player)} is on ${here}.` });
+      s.log.push({
+        text: BOARD[action.space].kind === 'jail' ? `${name(s, action.player)} is Just Visiting Jail.` : `${name(s, action.player)} is on ${spaceName(action.space)}.`,
+      });
       break;
     }
     case 'goToJail': {

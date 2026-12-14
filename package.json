@@ -23,5 +23,7 @@
     "vite": "^8.4.3",
     "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^5.1.2"
-  }
+  },
+  "license": "MIT",
+  "description": "Fan-made score tracker that replaces the electronic banking unit for the Ultimate Banking board game."
 }
