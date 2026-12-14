@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { COLOR_HEX, DEED_BY_ID, DEEDS, EVENT_CARDS, type EventCard, type EventEffect } from '../data/game';
 import { apply, GameError, ownedBy, type Action, type GameState } from '../engine/engine';
 import { ActorPicker } from './PropertySheet';
-import { PlayerChip, Sheet, tokenIcon } from './common';
+import { PlayerChip, Sheet } from './common';
+import { TokenSprite } from './TokenSprite';
 
 export const EFFECT_ICON: Record<EventEffect, string> = {
   ownToFive: '⑤',
@@ -162,7 +163,7 @@ export function EventSheet({
               .map((p) => (
                 <PlayerChip
                   key={p.id}
-                  icon={tokenIcon(p.token)}
+                  icon={<TokenSprite token={p.token} />}
                   name={p.name}
                   color={p.color}
                   selected={other === p.id}

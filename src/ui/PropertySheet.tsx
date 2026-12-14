@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { COLOR_HEX, COLOR_NAME, DEED_BY_ID } from '../data/game';
 import { can, type Action, type GameState } from '../engine/engine';
 import { PlayerChip, Sheet, money, tokenIcon } from './common';
+import { TokenSprite } from './TokenSprite';
 
 export function ActorPicker({
   state,
@@ -23,7 +24,7 @@ export function ActorPicker({
         {state.players
           .filter((p) => !p.bankrupt && !exclude?.includes(p.id))
           .map((p) => (
-            <PlayerChip key={p.id} icon={tokenIcon(p.token)} name={p.name} color={p.color} selected={value === p.id} onClick={() => onChange(p.id)} />
+            <PlayerChip key={p.id} icon={<TokenSprite token={p.token} />} name={p.name} color={p.color} selected={value === p.id} onClick={() => onChange(p.id)} />
           ))}
       </div>
     </div>

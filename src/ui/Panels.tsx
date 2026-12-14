@@ -3,6 +3,7 @@ import { COLOR_HEX, DEED_BY_ID, GO_SALARY, JAIL_FEE, spaceName } from '../data/g
 import { can, netWorth, ownedBy, standings, type Action, type GameState } from '../engine/engine';
 import { Sheet, money, tokenIcon } from './common';
 import { isMuted, setMuted } from './sound';
+import { TokenSprite } from './TokenSprite';
 
 /** Blocking sheet shown while a player owes more than their cash. */
 export function DebtSheet({ state, dispatch, onUndo }: { state: GameState; dispatch: (a: Action) => boolean; onUndo: () => void }) {
@@ -186,7 +187,7 @@ export function GameOver({ state, onNewGame, onUndo }: { state: GameState; onNew
         ))}
       </div>
       <div className="gameover-card" style={{ ['--pc' as string]: winner.player.color }}>
-        <div className="winner-token">{tokenIcon(winner.player.token)}</div>
+        <div className="winner-token"><TokenSprite token={winner.player.token} /></div>
         <h1>{winner.player.name} wins!</h1>
         <p className="winner-total">{money(winner.total)}</p>
         {tie && <p className="muted">Tie on wealth, broken by the most expensive property owned.</p>}

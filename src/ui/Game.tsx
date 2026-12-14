@@ -10,6 +10,7 @@ import { Players } from './Players';
 import { ActorPicker, PropertySheet } from './PropertySheet';
 import { Sheet, money, tokenIcon } from './common';
 import { play } from './sound';
+import { TokenSprite } from './TokenSprite';
 
 type Ui =
   | null
@@ -158,10 +159,10 @@ export function Game({
               </button>
             </div>
           )}
-          <Board state={state} onSpace={onSpace} pickMode={!!pick} flash={flash}>
+          <Board state={state} stamp={actionCount} onSpace={onSpace} pickMode={!!pick} flash={flash}>
             <div className="center-card" style={{ ['--pc' as string]: turn.color }}>
               <div className="center-turn">
-                <span className="center-token">{tokenIcon(turn.token)}</span>
+                <span className="center-token"><TokenSprite token={turn.token} /></span>
                 <span>
                   <small>Now playing</small>
                   <b>{turn.name}</b>

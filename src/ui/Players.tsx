@@ -1,6 +1,7 @@
 import type { GameState } from '../engine/engine';
 import { netWorth, standings } from '../engine/engine';
-import { RollingNumber, tokenIcon, money } from './common';
+import { RollingNumber, money } from './common';
+import { TokenSprite } from './TokenSprite';
 
 export function Players({ state, onPlayer }: { state: GameState; onPlayer: (id: number) => void }) {
   const ranks = standings(state).map((r) => r.player.id);
@@ -18,7 +19,7 @@ export function Players({ state, onPlayer }: { state: GameState; onPlayer: (id: 
             data-fx={`player-${p.id}`}
           >
             <span className="player-top">
-              <span className="player-token">{tokenIcon(p.token)}</span>
+              <span className="player-token"><TokenSprite token={p.token} /></span>
               <span className="player-name">{p.name}</span>
               <span className={`rank r${rank}`}>{rank === 1 ? '👑' : `#${rank}`}</span>
             </span>

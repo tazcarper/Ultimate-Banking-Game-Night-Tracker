@@ -3,6 +3,7 @@ import type { PlayerSetup } from '../engine/engine';
 import { PLAYER_COLORS, TOKENS } from './common';
 import { play } from './sound';
 import { START_CASH } from '../data/game';
+import { TokenSprite } from './TokenSprite';
 
 export function Setup({ onStart }: { onStart: (p: PlayerSetup[]) => void }) {
   // Selected tokens in turn order.
@@ -10,7 +11,7 @@ export function Setup({ onStart }: { onStart: (p: PlayerSetup[]) => void }) {
   const [names, setNames] = useState<Record<string, string>>({});
 
   const toggle = (id: string) => {
-    play('tap');
+    play(order.includes(id) ? 'tap' : 'pick');
     setOrder((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
   };
 
@@ -38,7 +39,16 @@ export function Setup({ onStart }: { onStart: (p: PlayerSetup[]) => void }) {
           return (
             <div key={t.id} className={`token-card ${on ? 'on' : ''}`} style={{ ['--pc' as string]: PLAYER_COLORS[i] }}>
               <button className="token-pick" onClick={() => toggle(t.id)} aria-pressed={on}>
-                <span className="token-icon">{t.icon}</span>
+                <span className="token-icon" key={on ? 'on' : 'off'}>
+                  <TokenSprite token={t.id} />
+                </span>
+                {on && (
+                  <span className="burst" aria-hidden>
+                    {Array.from({ length: 10 }, (_, k) => (
+                      <i key={k} style={{ ['--k' as string]: k }} />
+                    ))}
+                  </span>
+                )}
                 <span className="token-name">{t.name}</span>
                 {on && <span className="token-order">{pos + 1}</span>}
               </button>

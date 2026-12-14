@@ -33,10 +33,10 @@ function tone(freq: number, start: number, dur: number, type: OscillatorType = '
   o.stop(t + dur + 0.02);
 }
 
-export type Sfx = 'tap' | 'coin' | 'kaching' | 'up' | 'down' | 'fanfare' | 'jail' | 'error' | 'bid' | 'tick' | 'win';
+export type Sfx = 'tap' | 'coin' | 'kaching' | 'up' | 'down' | 'fanfare' | 'jail' | 'error' | 'bid' | 'tick' | 'win' | 'step' | 'thud' | 'pick';
 
 export function play(sfx: Sfx) {
-  if (sfx !== 'tick' && 'vibrate' in navigator) navigator.vibrate?.(sfx === 'error' ? [30, 40, 30] : sfx === 'fanfare' || sfx === 'win' ? [20, 30, 60] : 12);
+  if (sfx !== 'tick' && sfx !== 'step' && 'vibrate' in navigator) navigator.vibrate?.(sfx === 'error' ? [30, 40, 30] : sfx === 'fanfare' || sfx === 'win' ? [20, 30, 60] : 12);
   if (muted) return;
   try {
     ctx ||= new AudioContext();
@@ -55,6 +55,9 @@ export function play(sfx: Sfx) {
     case 'jail': tone(196, 0, 0.25, 'sawtooth', 0.06); tone(147, 0.2, 0.35, 'sawtooth', 0.06); break;
     case 'error': tone(220, 0, 0.12, 'square', 0.05); tone(196, 0.12, 0.16, 'square', 0.05); break;
     case 'fanfare': [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, i * 0.11, 0.3, 'triangle', 0.1)); break;
+    case 'step': tone(520 + Math.random() * 120, 0, 0.04, 'triangle', 0.03); break;
+    case 'thud': tone(110, 0, 0.18, 'sine', 0.22); tone(70, 0.02, 0.25, 'sine', 0.18); break;
+    case 'pick': [660, 880, 1175].forEach((f, i) => tone(f, i * 0.05, 0.12, 'triangle', 0.08)); break;
     case 'win': [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.12, 0.45, 'triangle', 0.1)); break;
   }
 }

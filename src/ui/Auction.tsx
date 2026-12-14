@@ -3,6 +3,7 @@ import { AUCTION_STEP, COLOR_HEX, DEED_BY_ID } from '../data/game';
 import type { Action, GameState } from '../engine/engine';
 import { PlayerChip, Sheet, money, tokenIcon } from './common';
 import { play } from './sound';
+import { TokenSprite } from './TokenSprite';
 
 const SECONDS = 5;
 
@@ -115,7 +116,7 @@ export function Auction({
               const can = p.cash >= bid + AUCTION_STEP;
               return (
                 <button key={p.id} className={`bid-btn ${leader === p.id ? 'leading' : ''}`} style={{ ['--pc' as string]: p.color }} disabled={!can} onClick={() => placeBid(p.id)}>
-                  <span className="bid-token">{tokenIcon(p.token)}</span>
+                  <span className="bid-token"><TokenSprite token={p.token} /></span>
                   <span className="bid-name">{p.name}</span>
                   <span className="bid-amt">{can ? `Bid ${money(bid + AUCTION_STEP)}` : `Max ${money(p.cash)}`}</span>
                 </button>
@@ -143,7 +144,7 @@ export function Auction({
             <span className="actor-label">Winner</span>
             <div className="chips">
               {bidders.map((p) => (
-                <PlayerChip key={p.id} icon={tokenIcon(p.token)} name={p.name} color={p.color} selected={mPlayer === p.id} sub={money(p.cash)} onClick={() => setMPlayer(p.id)} />
+                <PlayerChip key={p.id} icon={<TokenSprite token={p.token} />} name={p.name} color={p.color} selected={mPlayer === p.id} sub={money(p.cash)} onClick={() => setMPlayer(p.id)} />
               ))}
             </div>
           </div>

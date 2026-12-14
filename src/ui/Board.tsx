@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { BOARD, COLOR_HEX, DEED_BY_ID, type Space } from '../data/game';
 import type { GameState } from '../engine/engine';
-import { tokenIcon } from './common';
+import { useBoardFx } from './BoardFx';
+import { TokenSprite, restFacing } from './TokenSprite';
 
 /** Grid position of each of the 36 spaces on a 10×10 ring (GO bottom-right, clockwise). */
 function pos(i: number): { row: number; col: number } {
@@ -20,14 +21,14 @@ const SPECIAL: Record<Exclude<Space['kind'], 'property'>, { icon: string; label:
   location: { icon: '⌖', label: 'Location' },
 };
 
-function Tokens({ state, index }: { state: GameState; index: number }) {
-  const here = state.players.filter((p) => !p.bankrupt && p.position === index);
+function Tokens({ state, index, hidden }: { state: GameState; index: number; hidden: Set<number> }) {
+  const here = state.players.filter((p) => !p.bankrupt && p.position === index && !hidden.has(p.id));
   if (!here.length) return null;
   return (
     <span className="tokens">
       {here.map((p) => (
         <span key={p.id} className={`tok ${p.inJail ? 'jailed' : ''}`} style={{ ['--pc' as string]: p.color }} title={p.inJail ? `${p.name} (in Jail)` : p.name}>
-          {tokenIcon(p.token)}
+          <TokenSprite token={p.token} facing={restFacing(index)} />
         </span>
       ))}
     </span>
@@ -40,17 +41,22 @@ export function Board({
   highlight,
   pickMode,
   flash,
+  stamp,
   children,
 }: {
   state: GameState;
+  /** Action count: animations run only when it goes up. */
+  stamp: number;
   onSpace: (index: number) => void;
   highlight?: Set<number>;
   pickMode?: boolean;
   flash?: Set<number>;
   children?: ReactNode;
 }) {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const fx = useBoardFx(state, stamp);
   return (
-    <div className={`board ${pickMode ? 'picking' : ''}`}>
+    <div className={`board ${pickMode ? 'picking' : ''}`} ref={setEl}>
       {BOARD.map((space, i) => {
         const { row, col } = pos(i);
         const corner = i % 9 === 0;
@@ -60,6 +66,7 @@ export function Board({
           return (
             <button
               key={i}
+              data-space={i}
               className={`cell special ${space.kind} ${corner ? 'corner' : ''}`}
               style={style}
               onClick={() => onSpace(i)}
@@ -68,7 +75,7 @@ export function Board({
             >
               <span className="cell-icon">{s.icon}</span>
               <span className="cell-label">{s.label}</span>
-              <Tokens state={state} index={i} />
+              <Tokens state={state} index={i} hidden={fx.moving} />
             </button>
           );
         }
@@ -78,6 +85,7 @@ export function Board({
         return (
           <button
             key={i}
+            data-space={i}
             className={`cell prop ${owner ? 'owned' : ''} ${highlight?.has(deed.id) ? 'hl' : ''} ${flash?.has(deed.id) ? 'flash' : ''}`}
             style={{ ...style, ['--band' as string]: COLOR_HEX[deed.color], ['--owner' as string]: owner?.color ?? 'transparent' }}
             onClick={() => onSpace(i)}
@@ -88,7 +96,7 @@ export function Board({
             <span className="cell-name">{deed.short}</span>
             {owner ? (
               <span className="cell-owner">
-                <span className="owner-token">{tokenIcon(owner.token)}</span>
+                <span className="owner-token"><TokenSprite token={owner.token} facing={restFacing(i)} /></span>
                 <span className="pips" aria-hidden>
                   {[1, 2, 3, 4, 5].map((l) => (
                     <i key={l} className={l <= prop.level ? 'on' : ''} />
@@ -98,13 +106,14 @@ export function Board({
             ) : (
               <span className="cell-price">M{deed.price}</span>
             )}
-            <Tokens state={state} index={i} />
+            <Tokens state={state} index={i} hidden={fx.moving} />
           </button>
         );
       })}
       <div className="board-center" data-fx="bank">
         {children}
       </div>
+      {fx.layer(el)}
     </div>
   );
 }

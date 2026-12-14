@@ -100,7 +100,7 @@ export function PlayerChip({
   onClick,
   sub,
 }: {
-  icon: string;
+  icon: ReactNode;
   name: string;
   color: string;
   selected?: boolean;
