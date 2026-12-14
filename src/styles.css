@@ -2003,3 +2003,103 @@ h3 {
   visibility: hidden;
   animation: none;
 }
+
+/* ---------- Animation Lab ---------- */
+.lab {
+  min-height: 100dvh;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lab-head h1 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+.lab-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .lab-body {
+    grid-template-columns: 1fr;
+  }
+}
+.lab-board .board {
+  max-width: min(100%, calc(100dvh - 90px));
+}
+.lab-status {
+  font-weight: 700;
+  font-size: clamp(0.8rem, 2.4cqi, 1.1rem);
+  text-align: center;
+  color: var(--muted);
+  padding: 0 12px;
+}
+.lab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+}
+.lab-panel h2 {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.lab-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lab-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lab-opt {
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.lab-opt.on {
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 14%, transparent);
+}
+.lab-panel input[type='range'] {
+  width: 100%;
+  accent-color: var(--gold);
+}
+.lab-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.lab-row .btn {
+  flex: 1;
+}
+.lab-check {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: fit-content;
+  gap: 8px;
+  margin-top: 8px;
+}

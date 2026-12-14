@@ -43,6 +43,7 @@ export function Board({
   flash,
   stamp,
   children,
+  bare,
 }: {
   state: GameState;
   /** Action count: animations run only when it goes up. */
@@ -52,11 +53,13 @@ export function Board({
   pickMode?: boolean;
   flash?: Set<number>;
   children?: ReactNode;
+  /** Cells only: no tokens and no animation layer (the Animation Lab draws its own). */
+  bare?: boolean;
 }) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const fx = useBoardFx(state, stamp, el);
   return (
-    <div className={`board ${pickMode ? 'picking' : ''} ${fx.three ? 'three' : ''}`} ref={setEl}>
+    <div className={`board ${pickMode ? 'picking' : ''} ${fx.three ? 'three' : ''}`} ref={setEl} data-bare={bare ? '' : undefined}>
       {BOARD.map((space, i) => {
         const { row, col } = pos(i);
         const corner = i % 9 === 0;
@@ -75,7 +78,7 @@ export function Board({
             >
               <span className="cell-icon">{s.icon}</span>
               <span className="cell-label">{s.label}</span>
-              <Tokens state={state} index={i} hidden={fx.moving} />
+              {!bare && <Tokens state={state} index={i} hidden={fx.moving} />}
             </button>
           );
         }
@@ -106,14 +109,14 @@ export function Board({
             ) : (
               <span className="cell-price">M{deed.price}</span>
             )}
-            <Tokens state={state} index={i} hidden={fx.moving} />
+            {!bare && <Tokens state={state} index={i} hidden={fx.moving} />}
           </button>
         );
       })}
       <div className="board-center" data-fx="bank">
         {children}
       </div>
-      {fx.layer(el)}
+      {!bare && fx.layer(el)}
     </div>
   );
 }

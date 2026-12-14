@@ -154,6 +154,13 @@ export class BoardScene {
   /** Called every few frames to pick up layout changes the app didn't re-render for. */
   provider?: () => TokenInfo[];
   private frame = 0;
+  /** Playback speed (1 = normal) and pause, for reviewing animations. */
+  timeScale = 1;
+  paused = false;
+  /** Current scene time in ms; delays passed to build/jail are in scene time. */
+  get time() {
+    return this.now;
+  }
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
@@ -283,6 +290,20 @@ export class BoardScene {
 
   tripMs(steps: number, fly: boolean, token: string) {
     return BoardScene.tripMs(steps, fly, token);
+  }
+
+  /** Snap a token to a screen point and heading, with no animation. */
+  place(id: number, at: Pt, facing: number) {
+    const t = this.toks.get(id);
+    if (!t) return;
+    t.trip = null;
+    t.px = { x: this.wx(at.x), v: 0 };
+    t.pz = { x: this.wz(at.y), v: 0 };
+    t.heading = { x: facing, v: 0 };
+    t.pitch = { x: 0, v: 0 };
+    t.bank = { x: 0, v: 0 };
+    t.sq = { x: 1, v: 0 };
+    t.root.position.set(t.px.x, 0, t.pz.x);
   }
 
   isBusy(id: number) {
@@ -545,9 +566,11 @@ export class BoardScene {
   // ---------------------------------------------------------------- frame
   private loop(now: number) {
     this.raf = requestAnimationFrame(this.loop);
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    // Scene time runs on its own clock so it can be slowed down or paused (Animation Lab).
+    const real = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
-    this.now = now;
+    const dt = this.paused ? 0 : real * this.timeScale;
+    this.now += dt * 1000;
     if (!this.w) return;
     if (this.provider && this.frame++ % 6 === 0) this.sync(this.provider());
     for (const t of this.toks.values()) this.stepTok(t, dt);
