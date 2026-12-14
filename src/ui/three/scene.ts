@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { houseModel, puffTexture, tokenModel } from './models';
+import { houseModel, jailModel, puffTexture, tokenModel } from './models';
 
 /**
  * The 3D layer over the board. A perspective camera looks straight down, sized so the
@@ -63,6 +63,9 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 const smoother = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const D2R = Math.PI / 180;
+/** Jet's landing circle, and how long a car or boat takes to cross the board to Jail. */
+const CIRCLE = 1100;
+const JAIL_DRIVE = 950;
 /** Unwrap `to` so that it is the closest angle (deg) to `from`. */
 const near = (from: number, to: number) => from + ((((to - from) % 360) + 540) % 360) - 180;
 
@@ -71,6 +74,7 @@ interface Trip {
   cum: number[];
   length: number;
   fly: boolean;
+  circle: number; // jet: time spent circling the destination before landing
   start: number;
   dur: number;
   pre: number; // anticipation before leaving
@@ -141,6 +145,8 @@ export class BoardScene {
   private last = performance.now();
   private now = 0;
   onStep: () => void = () => {};
+  onSound?: (s: 'honk' | 'horn' | 'clank' | 'click') => void;
+  private jailRig: { g: THREE.Group; mode: 'enter' | 'locked' | 'exit' | 'gone'; start: number; again: boolean; marks: Set<string> } | null = null;
   /** Called every few frames to pick up layout changes the app didn't re-render for. */
   provider?: () => TokenInfo[];
   private frame = 0;
@@ -271,8 +277,8 @@ export class BoardScene {
     };
   }
 
-  tripMs(steps: number, fly: boolean) {
-    return BoardScene.tripMs(steps, fly);
+  tripMs(steps: number, fly: boolean, token: string) {
+    return BoardScene.tripMs(steps, fly, token);
   }
 
   isBusy(id: number) {
@@ -280,9 +286,10 @@ export class BoardScene {
   }
 
   /** Time the trip will take, so other effects can wait for it. */
-  static tripMs(steps: number, fly: boolean) {
-    if (fly) return 1000;
-    return 260 + Math.min(1900, 380 + steps * 62) + 320;
+  static tripMs(steps: number, fly: boolean, token: string) {
+    const ground = token === 'car' || token === 'ship';
+    if (fly) return ground ? 260 + JAIL_DRIVE + 320 : 1000;
+    return 260 + Math.min(1900, 380 + steps * 62) + (token === 'jet' ? CIRCLE : 0) + 320;
   }
 
   /** Move a token along screen points (cell centres), ending in its resting slot. */
@@ -290,12 +297,31 @@ export class BoardScene {
     const t = this.toks.get(id);
     if (!t || pts.length < 2) return onDone?.();
     const steps = pts.length - 1;
+    const token = t.info.token;
+    const total = BoardScene.tripMs(steps, fly, token);
+    // The car and the boat stay on the board: to Jail they drive or sail straight across.
+    if (fly && (token === 'car' || token === 'ship')) fly = false;
     const pre = fly ? 220 : 260;
     const post = fly ? 260 : 320;
-    const total = BoardScene.tripMs(steps, fly);
+    const circle = token === 'jet' && !fly ? CIRCLE : 0;
     const cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
-    t.trip = { pts, cum, length: cum[cum.length - 1], fly, start: this.now, dur: total - pre - post, pre, post, ticks: 0, onDone, landed: false };
+    t.trip = {
+      pts,
+      cum,
+      length: cum[cum.length - 1],
+      fly,
+      circle,
+      start: this.now,
+      dur: total - pre - post - circle,
+      pre,
+      post,
+      ticks: 0,
+      onDone,
+      landed: false,
+    };
+    if (token === 'car') this.onSound?.('honk');
+    if (token === 'ship') this.onSound?.('horn');
   }
 
   /** Construct (or, going down a level, knock down) a house on a cell. */
@@ -312,8 +338,161 @@ export class BoardScene {
     this.builds.push({ group, parts, x: at.x, z: at.y, size, start: this.now + delay, up, marks: new Set(), smokeClock: 0, onImpact, sound });
   }
 
+  /**
+   * Jail bars over the Jail cell. 'enter' slams the grate down and snaps a padlock shut;
+   * 'exit' unlocks it and lifts the bars away (then locks again if someone is still inside);
+   * 'static' just shows it locked (after a reload).
+   */
+  jail(at: Pt, cell: number, kind: 'enter' | 'exit' | 'static', delay = 0, stillInside = false) {
+    let rig = this.jailRig;
+    if (!rig) {
+      const g = jailModel();
+      g.visible = false;
+      this.scene.add(g);
+      rig = this.jailRig = { g, mode: 'gone', start: 0, again: false, marks: new Set() };
+    }
+    // The grate floats above the tokens; pull it towards the centre so that, seen through the
+    // perspective camera, it still sits squarely over the Jail cell.
+    const k = 1 - (0.55 * cell * 0.9) / this.camera.position.y;
+    rig.g.position.set(this.wx(at.x) * k, 0, this.wz(at.y) * k);
+    rig.g.scale.setScalar(cell * 0.9 * k);
+    if (kind === 'static') {
+      rig.mode = 'locked';
+      return;
+    }
+    let again = stillInside;
+    if (kind === 'enter' && rig.mode === 'locked') {
+      kind = 'exit'; // already locked: unlock and drop a fresh padlock on
+      again = true;
+    }
+    rig.mode = kind;
+    rig.again = kind === 'exit' && again;
+    rig.start = this.now + delay;
+    rig.marks = new Set();
+  }
+
+  /** Snap the bars to match the game without animating (after an undo). */
+  jailMatch(occupied: boolean) {
+    const rig = this.jailRig;
+    if (!rig) return;
+    if (!occupied && rig.mode !== 'exit') rig.mode = 'gone';
+    if (occupied && rig.mode === 'gone') rig.mode = 'locked';
+  }
+
+  private stepJail() {
+    const rig = this.jailRig;
+    if (!rig) return;
+    const { grate, lock, shackle } = rig.g.userData as { grate: THREE.Group; lock: THREE.Group; shackle: THREE.Group };
+    const once = (k: string, fn: () => void) => {
+      if (!rig.marks.has(k)) {
+        rig.marks.add(k);
+        fn();
+      }
+    };
+    const el = (this.now - rig.start) / 1000;
+    const S = rig.g.scale.x;
+    const X = rig.g.position.x;
+    const Z = rig.g.position.z;
+    const REST = 0.55;
+    const locked = () => {
+      rig.g.visible = true;
+      grate.position.y = REST;
+      grate.rotation.set(0, 0, 0);
+      lock.visible = true;
+      lock.position.set(0.52, REST + 0.06, 0);
+      lock.rotation.set(0, Math.PI / 2, 0);
+      lock.scale.setScalar(1.5);
+      shackle.position.y = 0.01;
+      shackle.rotation.y = 0;
+    };
+    if (rig.mode === 'gone') {
+      rig.g.visible = false;
+      return;
+    }
+    if (rig.mode === 'locked') return locked();
+    if (el < 0) return;
+    if (rig.mode === 'enter') {
+      rig.g.visible = true;
+      // Grate slams down from above the camera's side, bounces, settles.
+      const f = clamp01(el / 0.3);
+      if (f < 1) grate.position.y = REST + (1 - f * f) * 3;
+      else {
+        once('slam', () => {
+          this.onSound?.('clank');
+          this.puff(X, 2, Z, { n: 14, ring: true, size: S * 0.12, spread: S * 1.3, up: 6, life: 0.6, color: '#d8cdb8' });
+        });
+        const k = el - 0.3;
+        grate.position.y = REST + Math.abs(Math.sin(k * 14)) * Math.exp(-k * 9) * 0.35;
+      }
+      grate.rotation.z = (1 - f) * 0.25;
+      // Padlock drops onto the front bar with its shackle open, then snaps shut.
+      const lk = clamp01((el - 0.42) / 0.2);
+      lock.visible = lk > 0;
+      lock.position.set(0.52, REST + 0.06 + (1 - lk * lk) * 1.2, 0);
+      lock.scale.setScalar(1.5);
+      const shut = el > 0.78;
+      shackle.position.y = shut ? 0.01 : 0.12;
+      shackle.rotation.y = shut ? 0 : 0.9;
+      if (shut)
+        once('click', () => {
+          this.onSound?.('click');
+          this.puff(X + 0.55 * S, (REST + 0.1) * S, Z, { n: 5, ring: true, size: S * 0.05, spread: S * 0.4, up: 2, life: 0.35, color: '#ffe08a' });
+        });
+      const wob = shut ? Math.sin((el - 0.78) * 30) * Math.exp(-(el - 0.78) * 6) * 0.5 : 0;
+      lock.rotation.set(0, Math.PI / 2 + wob, 0);
+      if (el > 1.3) rig.mode = 'locked';
+      return;
+    }
+    // exit
+    rig.g.visible = true;
+    const shake = el < 0.3 ? Math.sin(el * 60) * 0.25 * (1 - el / 0.3) : 0;
+    lock.rotation.y = Math.PI / 2 + shake;
+    if (el > 0.3) {
+      once('unlock', () => this.onSound?.('click'));
+      shackle.position.y = 0.14;
+      shackle.rotation.y = 1.1;
+      const k = clamp01((el - 0.38) / 0.35);
+      lock.position.y = REST + 0.06 + Math.sin(k * Math.PI) * 0.3 - k * k * 0.5;
+      lock.position.x = 0.52 + k * 0.35;
+      lock.rotation.z = -k * 2;
+      lock.scale.setScalar(Math.max(0.001, 1.5 * (1 - k)));
+    }
+    if (rig.again) {
+      if (el > 0.75) {
+        rig.mode = 'enter';
+        rig.start = this.now + 0 - 420; // skip the slam, drop a fresh padlock on
+        rig.marks = new Set(['slam']);
+      }
+      return;
+    }
+    const g = clamp01((el - 0.45) / 0.45);
+    if (g > 0) {
+      once('lift', () => this.onSound?.('clank'));
+      grate.position.y = REST + g * g * 3;
+      grate.rotation.z = -g * 0.3;
+    }
+    if (el > 0.95) rig.mode = 'gone';
+  }
+
   // ---------------------------------------------------------------- particles
-  puff(x: number, y: number, z: number, opts: { n?: number; size?: number; spread?: number; up?: number; life?: number; color?: string; opacity?: number; ring?: boolean } = {}) {
+  puff(
+    x: number,
+    y: number,
+    z: number,
+    opts: {
+      n?: number;
+      size?: number;
+      spread?: number;
+      up?: number;
+      life?: number;
+      color?: string;
+      opacity?: number;
+      ring?: boolean;
+      vel?: [number, number, number];
+      drag?: number;
+      rise?: number;
+    } = {},
+  ) {
     const { n = 6, size = 10, spread = 30, up = 10, life = 0.7, color = '#f4efe6', opacity = 0.9, ring = false } = opts;
     for (let i = 0; i < n; i++) {
       const a = ring ? (i / n) * Math.PI * 2 : Math.random() * Math.PI * 2;
@@ -324,14 +503,14 @@ export class BoardScene {
       this.scene.add(s);
       this.particles.push({
         sprite: s,
-        vel: new THREE.Vector3(Math.cos(a) * sp, up * (0.6 + Math.random() * 0.8), Math.sin(a) * sp),
+        vel: opts.vel ? new THREE.Vector3(...opts.vel) : new THREE.Vector3(Math.cos(a) * sp, up * (0.6 + Math.random() * 0.8), Math.sin(a) * sp),
         age: 0,
         life: life * (0.75 + Math.random() * 0.5),
         s0: size * (0.6 + Math.random() * 0.4),
         s1: size * (1.8 + Math.random() * 0.8),
         a0: opacity,
-        drag: 3,
-        rise: up * 0.5,
+        drag: opts.drag ?? 3,
+        rise: opts.rise ?? up * 0.5,
       });
     }
   }
@@ -365,6 +544,7 @@ export class BoardScene {
     if (this.provider && this.frame++ % 6 === 0) this.sync(this.provider());
     for (const t of this.toks.values()) this.stepTok(t, dt);
     this.stepBuilds(dt);
+    this.stepJail();
     this.stepParticles(dt);
     this.renderer.render(this.scene, this.camera);
   }
@@ -424,7 +604,10 @@ export class BoardScene {
       } else {
         const moveEl = el - trip.pre;
         const u = clamp01(moveEl / trip.dur);
-        const s = smoother(u) * length;
+        // Jet: accelerate then hold speed into the landing circle. Others ease in and out.
+        const A = 0.25;
+        const C = 1 / (1 - A / 2);
+        const s = (trip.circle ? (u < A ? ((u * u) / (2 * A)) * C : (u - A / 2) * C) : smoother(u)) * length;
         const p = dist(s);
         const flying = info.token === 'jet' || info.token === 'helicopter';
         if (el < trip.pre) {
@@ -439,7 +622,14 @@ export class BoardScene {
           t.sq.x = lerp(t.sq.x, 0.82, 0.25);
           if (a > 0.6 && trip.ticks === 0) {
             trip.ticks = -1;
-            if (info.token === 'car') this.puff(this.wx(pts[0].x) - Math.cos(heading * D2R) * size * 0.5, 4, this.wz(pts[0].y) - Math.sin(heading * D2R) * size * 0.5, { n: 4, size: size * 0.25, spread: 25, up: 8, color: '#c9c4bb' });
+            if (info.token === 'car')
+              this.puff(this.wx(pts[0].x) - Math.cos(heading * D2R) * size * 0.5, 4, this.wz(pts[0].y) - Math.sin(heading * D2R) * size * 0.5, {
+                n: 4,
+                size: size * 0.25,
+                spread: 25,
+                up: 8,
+                color: '#c9c4bb',
+              });
             if (info.token === 'helicopter') this.puff(targetX, 2, targetZ, { n: 10, ring: true, size: size * 0.3, spread: size * 2.4, up: 2, life: 0.6 });
           }
         } else {
@@ -460,20 +650,47 @@ export class BoardScene {
             wheelSpin = speed;
             height = Math.abs(Math.sin(s / 14)) * size * 0.05;
           } else if (info.token === 'ship') {
-            pitch = -accel * 5 + Math.sin(idle * 1.3) * 2;
+            pitch = -accel * 6 + Math.sin(idle * 1.3) * 2;
             bank = Math.sin(idle * 0.9) * 5;
+            height = Math.sin(idle * 1.1) * size * 0.03;
             t.trailClock += dt;
-            if (t.trailClock > 0.05 && u < 0.97) {
+            if (t.trailClock > 0.045 && u < 0.98) {
               t.trailClock = 0;
-              const back = (heading + 180) * D2R;
-              this.puff(targetX + Math.cos(back) * size * 0.5, 2, targetZ + Math.sin(back) * size * 0.5, { n: 2, size: size * 0.22, spread: size * 0.8, up: 1, life: 0.55, opacity: 0.75, color: '#e9f6ff' });
+              // A V-shaped wake: foam peels off both sides of the stern and spreads outward.
+              const h = heading * D2R;
+              const fx = Math.cos(h);
+              const fz = Math.sin(h);
+              const v = Math.max(8, speed * size * 0.06);
+              for (const side of [-1, 1]) {
+                const nx = -fz * side;
+                const nz = fx * side;
+                this.puff(targetX - fx * size * 0.42 + nx * size * 0.14, 1.5, targetZ - fz * size * 0.42 + nz * size * 0.14, {
+                  n: 1,
+                  size: size * 0.16,
+                  life: 0.75,
+                  opacity: 0.85,
+                  color: '#dff3ff',
+                  vel: [nx * v - fx * v * 0.25, 0, nz * v - fz * v * 0.25],
+                  drag: 2.2,
+                  rise: 0,
+                });
+              }
+              this.puff(targetX - fx * size * 0.5, 1.5, targetZ - fz * size * 0.5, {
+                n: 1,
+                size: size * 0.2,
+                life: 0.5,
+                opacity: 0.7,
+                color: '#ffffff',
+                vel: [-fx * 4, 0, -fz * 4],
+                rise: 0,
+              });
             }
           } else if (flying) {
             const alt = info.token === 'jet' ? size * 1.15 : size * 0.95;
             const up = smooth(clamp01(u / 0.22));
-            const down = smooth(clamp01((1 - u) / 0.22));
+            const down = trip.circle ? 1 : smooth(clamp01((1 - u) / 0.22));
             height = alt * Math.min(up, down);
-            if (info.token === 'jet') pitch = (u < 0.25 ? -10 * (1 - u / 0.25) : 0) + (u > 0.8 ? 8 * ((u - 0.8) / 0.2) : 0);
+            if (info.token === 'jet') pitch = u < 0.25 ? -10 * (1 - u / 0.25) : 0;
             else {
               pitch = 14 * Math.min(1, speed / 18); // nose down to fly forward
               rotor = 30;
@@ -485,16 +702,56 @@ export class BoardScene {
               for (const side of [-1, 1]) {
                 const sx = Math.cos(back) * size * 0.45 + Math.cos(back + Math.PI / 2) * side * size * 0.18;
                 const sz = Math.sin(back) * size * 0.45 + Math.sin(back + Math.PI / 2) * side * size * 0.18;
-                this.puff(targetX + sx, height + size * 0.25, targetZ + sz, { n: 1, size: size * 0.12, spread: 2, up: 0, life: 0.6, opacity: 0.7, color: '#ffffff' });
+                this.puff(targetX + sx, height + size * 0.25, targetZ + sz, {
+                  n: 1,
+                  size: size * 0.12,
+                  spread: 2,
+                  up: 0,
+                  life: 0.6,
+                  opacity: 0.7,
+                  color: '#ffffff',
+                });
               }
             }
           }
           // Banking into turns, from how fast the heading is changing.
           const turnRate = (t.heading.v || 0) / 360; // turns per second
           bank += Math.max(-1, Math.min(1, turnRate)) * (info.token === 'jet' ? 70 : info.token === 'helicopter' ? 30 : info.token === 'car' ? -14 : -10);
-          if (u >= 1) {
+          const after = el - trip.pre - trip.dur;
+          if (u >= 1 && after < trip.circle) {
+            // Jet: one banking circle around the space, descending, then touch down.
+            const k = after / trip.circle;
+            const arrive = dist(length).dir * D2R;
+            const v = (length * C) / trip.dur; // px per ms at cruise
+            const r = Math.min(size * 1.7, Math.max(size * 0.9, (v * trip.circle) / (2 * Math.PI)));
+            const dest = { x: this.wx(lastPt.x), z: this.wz(lastPt.y) };
+            const cands = [1, -1].map((side) => ({ side, cx: dest.x - Math.sin(arrive) * side * r, cz: dest.z + Math.cos(arrive) * side * r }));
+            const pick = cands.sort((a, b) => Math.hypot(a.cx, a.cz) - Math.hypot(b.cx, b.cz))[0]; // circle over the board, not off it
+            const phi0 = Math.atan2(dest.z - pick.cz, dest.x - pick.cx);
+            const phi = phi0 + pick.side * 2 * Math.PI * k;
+            targetX = pick.cx + Math.cos(phi) * r;
+            targetZ = pick.cz + Math.sin(phi) * r;
+            heading = near(t.heading.x, phi / D2R + pick.side * 90);
+            const alt = size * 1.15;
+            height = alt * (1 - smooth(clamp01((k - 0.35) / 0.65)));
+            pitch = k > 0.8 ? -9 * ((k - 0.8) / 0.2) : 0; // flare before touchdown
+            t.trailClock += dt;
+            if (t.trailClock > 0.035 && height > size * 0.35) {
+              t.trailClock = 0;
+              const back = (heading + 180) * D2R;
+              this.puff(targetX + Math.cos(back) * size * 0.45, height + size * 0.25, targetZ + Math.sin(back) * size * 0.45, {
+                n: 1,
+                size: size * 0.12,
+                spread: 2,
+                up: 0,
+                life: 0.6,
+                opacity: 0.7,
+                color: '#ffffff',
+              });
+            }
+          } else if (u >= 1) {
             // Settle into the resting slot.
-            const k = clamp01((el - trip.pre - trip.dur) / trip.post);
+            const k = clamp01((after - trip.circle) / trip.post);
             targetX = lerp(this.wx(lastPt.x), this.wx(info.x), smooth(k));
             targetZ = lerp(this.wz(lastPt.y), this.wz(info.y), smooth(k));
             heading = near(t.heading.x, info.facing);
@@ -504,7 +761,7 @@ export class BoardScene {
         t.px.x = targetX;
         t.pz.x = targetZ;
       }
-      if (el >= trip.pre + trip.dur + trip.post) {
+      if (el >= trip.pre + trip.dur + trip.circle + trip.post) {
         t.trip = null;
         trip.onDone?.();
       }
@@ -525,15 +782,53 @@ export class BoardScene {
 
     // Idle life: the token whose turn it is breathes and bobs; others barely sway.
     const breathe = info.current && !trip ? Math.sin(idle * 0.42) * 0.045 : 0;
-    const hover = info.current && !trip && info.token !== 'car' ? (Math.sin(idle * 0.42) * 0.5 + 0.5) * size * 0.12 : 0;
-    const shipRock = info.token === 'ship' && !trip ? Math.sin(idle * 0.3) * 4 : 0;
+    // Only the jet and the helicopter leave the board; on their turn they hover.
+    const airborne = info.token === 'jet' || info.token === 'helicopter';
+    const hover = info.current && !trip && airborne ? (Math.sin(idle * 0.42) * 0.5 + 0.5) * size * 0.12 : 0;
+    // The boat always floats: a slow bob, roll and pitch, out of step with each other.
+    const floating = info.token === 'ship' && !trip;
+    const shipRock = floating ? Math.sin(idle * 0.3) * 6 : 0;
+    const shipPitch = floating ? Math.sin(idle * 0.23 + 1) * 3.5 : 0;
+    const bob = floating ? Math.sin(idle * 0.36) * size * 0.035 : 0;
+    // Idle details on the active token.
+    if (!trip && info.current && info.visible) {
+      t.trailClock += dt;
+      const h = t.heading.x * D2R;
+      const fx = Math.cos(h);
+      const fz = Math.sin(h);
+      if (info.token === 'car' && t.trailClock > 0.32) {
+        // Engine running: exhaust from the tailpipe, drifting up and back.
+        t.trailClock = 0;
+        const x = t.root.position.x - fx * size * 0.52 + fz * size * 0.12;
+        const z = t.root.position.z - fz * size * 0.52 - fx * size * 0.12;
+        this.puff(x, size * 0.15, z, { n: 1, size: size * 0.14, life: 0.9, opacity: 0.6, color: '#cfcac2', vel: [-fx * 10, 6, -fz * 10], rise: 10, drag: 1.5 });
+      } else if (info.token === 'ship' && t.trailClock > 1.3) {
+        // Ripples spreading from the hull as it bobs.
+        t.trailClock = 0;
+        this.puff(t.root.position.x, 1, t.root.position.z, {
+          n: 12,
+          ring: true,
+          size: size * 0.1,
+          spread: size * 0.9,
+          up: 0,
+          life: 1.1,
+          opacity: 0.55,
+          color: '#cfeaff',
+        });
+      } else if (info.token === 'helicopter' && t.trailClock > 0.6) {
+        // Downwash rippling out underneath the hover.
+        t.trailClock = 0;
+        this.puff(t.root.position.x, 1, t.root.position.z, { n: 10, ring: true, size: size * 0.12, spread: size * 1.4, up: 0, life: 0.6, opacity: 0.5 });
+      }
+    }
 
     t.root.position.set(t.px.x, 0, t.pz.x);
     t.root.rotation.y = -t.heading.x * D2R;
-    t.lift.position.y = height + hover;
-    t.lift.rotation.z = -t.pitch.x * D2R; // positive pitch = nose down
+    t.lift.position.y = height + hover + bob;
+    t.lift.rotation.z = -(t.pitch.x + shipPitch) * D2R; // positive pitch = nose down
     t.lift.rotation.x = (t.bank.x + shipRock) * D2R;
-    const sq = t.sq.x + breathe;
+    const idling = info.token === 'car' && info.current && !trip ? Math.sin(this.now * 0.09) * 0.012 : 0;
+    const sq = t.sq.x + breathe + idling;
     t.squash.scale.set(1 / Math.sqrt(Math.max(0.3, sq)), sq, 1 / Math.sqrt(Math.max(0.3, sq)));
 
     const rotorObj = t.model.userData.rotor as THREE.Object3D | undefined;
@@ -569,15 +864,7 @@ export class BoardScene {
       const el = (this.now - b.start) / 1000;
       if (el < 0) return true;
       const g = b.group;
-      const [walls, door, win1, win2, roof, chimney, badge] = [
-        b.parts[0],
-        b.parts[3],
-        b.parts[4],
-        b.parts[5],
-        b.parts[1],
-        b.parts[2],
-        b.parts[6],
-      ];
+      const [walls, door, win1, win2, roof, chimney, badge] = [b.parts[0], b.parts[3], b.parts[4], b.parts[5], b.parts[1], b.parts[2], b.parts[6]];
       const once = (key: string, fn: () => void) => {
         if (!b.marks.has(key)) {
           b.marks.add(key);

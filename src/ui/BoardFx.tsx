@@ -104,6 +104,7 @@ function tokenInfos(board: HTMLElement, state: GameState): TokenInfo[] {
 
 export function useBoardFx(state: GameState, stamp: number, board: HTMLElement | null) {
   const prevPos = useRef(state.players.map((p) => p.position));
+  const prevJail = useRef(state.players.map((p) => p.inJail));
   const prevStamp = useRef(stamp);
   const [moves, setMoves] = useState<Move[]>([]);
   const [drops, setDrops] = useState<Drop[]>([]);
@@ -128,12 +129,15 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
       }
       scene.current = sc;
       sc.onStep = () => play('step');
+      sc.onSound = (snd) => play(snd);
       sc.provider = () => tokenInfos(board, stateRef.current);
       const fit = () => {
         sc.resize(board.clientWidth, board.clientHeight);
         sc.sync(tokenInfos(board, stateRef.current));
       };
       fit();
+      const jailAt = centre(board, JAIL_SPACE);
+      if (jailAt && stateRef.current.players.some((p) => p.inJail)) sc.jail(jailAt, Math.min(jailAt.w, jailAt.h), 'static');
       const ro = new ResizeObserver(fit);
       ro.observe(board);
       cleanup = () => {
@@ -156,9 +160,14 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
   useLayoutEffect(() => {
     const before = prevPos.current;
     prevPos.current = state.players.map((p) => p.position);
+    const wasJailed = prevJail.current;
+    prevJail.current = state.players.map((p) => p.inJail);
     const forward = stamp > prevStamp.current;
     prevStamp.current = stamp;
-    if (!forward) return;
+    if (!forward) {
+      scene.current?.jailMatch(state.players.some((p) => p.inJail));
+      return;
+    }
 
     const newMoves: Move[] = [];
     state.players.forEach((p, i) => {
@@ -172,7 +181,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
       });
     });
     const sc = scene.current;
-    const moveTime = Math.max(0, ...newMoves.map((m) => (sc ? sc.tripMs(m.path.length - 1, m.fly) : moveDuration(m))));
+    const moveTime = Math.max(0, ...newMoves.map((m) => (sc ? sc.tripMs(m.path.length - 1, m.fly, state.players[m.player].token) : moveDuration(m))));
 
     const newDrops: Drop[] = [];
     for (const f of state.fx) {
@@ -190,8 +199,29 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         if (!at) continue;
         const owner = state.props[d.deed].owner;
         const color = owner !== null ? state.players[owner].color : COLOR_HEX[DEED_BY_ID[d.deed].color];
-        sc.build(at, Math.min(at.w, at.h), color, d.level, d.up, d.delay, () => jolt(board, DEED_SPACE[d.deed]), (snd) => play(snd));
+        sc.build(
+          at,
+          Math.min(at.w, at.h),
+          color,
+          d.level,
+          d.up,
+          d.delay,
+          () => jolt(board, DEED_SPACE[d.deed]),
+          (snd) => play(snd),
+        );
       }
+      const jailAt = centre(board, JAIL_SPACE);
+      const entered = state.players.some((p, i) => p.inJail && !wasJailed[i]);
+      const left = state.players.some((p, i) => !p.inJail && wasJailed[i]);
+      if (jailAt && entered) sc.jail(jailAt, Math.min(jailAt.w, jailAt.h), 'enter', moveTime);
+      else if (jailAt && left)
+        sc.jail(
+          jailAt,
+          Math.min(jailAt.w, jailAt.h),
+          'exit',
+          0,
+          state.players.some((p) => p.inJail),
+        );
       return;
     }
     if (newMoves.length) setMoves((m) => [...m, ...newMoves]);
@@ -225,20 +255,31 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
 
 /** The property cell takes the hit, and the whole board gives a tiny jolt. */
 function jolt(board: HTMLElement, space: number) {
-  board.querySelector<HTMLElement>(`[data-space="${space}"]`)?.animate(
+  board
+    .querySelector<HTMLElement>(`[data-space="${space}"]`)
+    ?.animate(
+      [
+        { transform: 'none' },
+        { transform: 'translateY(3px) scale(1.06, 0.9)', offset: 0.2 },
+        { transform: 'translateY(-2px) scale(0.97, 1.04)', offset: 0.5 },
+        { transform: 'translateY(1px) scale(1.01, 0.99)', offset: 0.75 },
+        { transform: 'none' },
+      ],
+      { duration: 420, easing: 'ease-out' },
+    );
+  board.animate(
     [
       { transform: 'none' },
-      { transform: 'translateY(3px) scale(1.06, 0.9)', offset: 0.2 },
-      { transform: 'translateY(-2px) scale(0.97, 1.04)', offset: 0.5 },
-      { transform: 'translateY(1px) scale(1.01, 0.99)', offset: 0.75 },
+      { transform: 'translate(0, 2px)' },
+      { transform: 'translate(-1px, -1px)' },
+      { transform: 'translate(1px, 0)' },
       { transform: 'none' },
     ],
-    { duration: 420, easing: 'ease-out' },
+    {
+      duration: 220,
+      easing: 'ease-out',
+    },
   );
-  board.animate([{ transform: 'none' }, { transform: 'translate(0, 2px)' }, { transform: 'translate(-1px, -1px)' }, { transform: 'translate(1px, 0)' }, { transform: 'none' }], {
-    duration: 220,
-    easing: 'ease-out',
-  });
 }
 
 // ---- Token hops ----------------------------------------------------------

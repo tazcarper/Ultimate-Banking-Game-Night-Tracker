@@ -42,8 +42,10 @@ function car() {
       hub.rotation.x = Math.PI / 2;
       g.add(hub);
     }
-  for (const z of [-0.16, 0.16]) g.add(mesh(new THREE.SphereGeometry(0.05, 10, 8), mat('#fff3b0', { emissive: '#ffd84a', emissiveIntensity: 0.9 }), 0.5, 0.22, z));
-  for (const z of [-0.17, 0.17]) g.add(mesh(new THREE.BoxGeometry(0.03, 0.05, 0.08), mat('#ff2a2a', { emissive: '#ff0000', emissiveIntensity: 0.6 }), -0.5, 0.24, z));
+  for (const z of [-0.16, 0.16])
+    g.add(mesh(new THREE.SphereGeometry(0.05, 10, 8), mat('#fff3b0', { emissive: '#ffd84a', emissiveIntensity: 0.9 }), 0.5, 0.22, z));
+  for (const z of [-0.17, 0.17])
+    g.add(mesh(new THREE.BoxGeometry(0.03, 0.05, 0.08), mat('#ff2a2a', { emissive: '#ff0000', emissiveIntensity: 0.6 }), -0.5, 0.24, z));
   g.userData.wheels = wheels;
   return g;
 }
@@ -226,4 +228,43 @@ export function puffTexture() {
   x.fillRect(0, 0, 64, 64);
   puffTex = new THREE.CanvasTexture(c);
   return puffTex;
+}
+
+/** A jail grate seen from above (bars across a frame) and a padlock, 1 unit square. */
+export function jailModel() {
+  const g = new THREE.Group();
+  const iron = mat('#4a5263', { metalness: 0.75, roughness: 0.32 });
+  const grate = new THREE.Group();
+  const frameW = 0.06;
+  for (const z of [-0.5, 0.5]) grate.add(mesh(new THREE.BoxGeometry(1.06, 0.06, frameW), iron, 0, 0, z));
+  for (const x of [-0.5, 0.5]) grate.add(mesh(new THREE.BoxGeometry(frameW, 0.06, 1.06), iron, x, 0, 0));
+  for (let i = 1; i < 6; i++) {
+    const bar = mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.0, 10), iron, -0.5 + i / 6, 0.02, 0);
+    bar.rotation.x = Math.PI / 2;
+    grate.add(bar);
+  }
+  const cross = mesh(new THREE.BoxGeometry(1.0, 0.04, 0.04), iron, 0, 0.04, 0);
+  grate.add(cross);
+  for (const x of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) grate.add(mesh(new THREE.SphereGeometry(0.045, 10, 8), iron, x, 0.02, z));
+  g.add(grate);
+
+  // Padlock hangs on the bottom edge of the grate (front, as seen on screen).
+  const lock = new THREE.Group();
+  const brass = mat('#e0a92a', { metalness: 0.8, roughness: 0.28 });
+  lock.add(mesh(new RoundedBoxGeometry(0.26, 0.08, 0.22, 3, 0.03), brass, 0, 0, 0.08));
+  const hole = mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.09, 8), mat('#2a1d08'), 0, 0.005, 0.1);
+  lock.add(hole);
+  const shackle = new THREE.Group();
+  const loop = mesh(new THREE.TorusGeometry(0.085, 0.022, 8, 20, Math.PI), mat('#cfd5df', { metalness: 0.85, roughness: 0.25 }), 0, 0, 0);
+  loop.rotation.x = -Math.PI / 2;
+  loop.rotation.z = Math.PI;
+  shackle.add(loop);
+  shackle.position.set(0, 0.01, -0.03);
+  lock.add(shackle);
+  lock.position.set(0.52, 0.06, 0);
+  lock.rotation.y = Math.PI / 2;
+  lock.scale.setScalar(1.5);
+  g.add(lock);
+  g.userData = { grate, lock, shackle };
+  return g;
 }
