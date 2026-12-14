@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Cloud, cloudState } from './cloud';
-import { newCode, normalizeCode } from './codes';
+import { useEffect, useMemo, useState } from 'react';
+import { Cloud, cloudState, type GameMeta } from './cloud';
+import { normalizeCode } from './codes';
+import { replay, standings } from '../engine/engine';
+import { startNewGame } from './newGame';
 import { Local } from './local';
 import { navigate } from './router';
+import { play } from './sound';
 import { TokenSprite } from './TokenSprite';
 
 const ago = (t: number) => {
@@ -13,12 +16,21 @@ const ago = (t: number) => {
   return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 };
 
-const suggestion = () => `${new Date().toLocaleDateString(undefined, { weekday: 'long' })} night`;
+/** Replays a saved game to see whether it has finished, and who won. */
+function outcome(id: string): { over: boolean; winner?: string } {
+  const g = Local.get(id);
+  if (!g?.setup) return { over: false };
+  try {
+    const s = replay(g.setup, g.actions);
+    return s.over ? { over: true, winner: standings(s)[0]?.player.name } : { over: false };
+  } catch {
+    return { over: false };
+  }
+}
 
 /** Start a game, join one by its code, or pick up one this device has played. */
 export function Home() {
   const [games, setGames] = useState(() => Local.list());
-  const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -30,10 +42,11 @@ export function Home() {
 
   const create = (e: React.FormEvent) => {
     e.preventDefault();
-    const id = newCode();
-    Local.put(id, { name: (name || suggestion()).trim().slice(0, 60), setup: null, actions: [], rev: 1, updatedAt: Date.now(), syncedRev: 0 });
-    navigate(`/game/${id}`);
+    startNewGame();
   };
+  const results = useMemo(() => new Map(games.map((g) => [g.id, outcome(g.id)])), [games]);
+  const playing = games.filter((g) => !results.get(g.id)?.over);
+  const finished = games.filter((g) => results.get(g.id)?.over);
 
   const join = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,29 +71,93 @@ export function Home() {
     setConfirm(null);
   };
 
-  return (
-    <div className="setup home">
-      <div className="setup-hero">
-        <div className="logo-badge">M</div>
-        <h1>Game Night Banker</h1>
-        <p>A fan-made banker for the Ultimate Banking board game.</p>
-      </div>
+  const row = (g: GameMeta, winner: string | null) => (
+    <div key={g.id} className={`home-game ${winner !== null ? 'done' : ''}`}>
+      <a
+        className="home-game-main"
+        href={`/game/${g.id}`}
+        onClick={(e) => {
+          e.preventDefault();
+          navigate(`/game/${g.id}`);
+        }}
+      >
+        <span className="home-game-name">
+          {g.name}
+          {winner && <span className="home-winner">🏆 {winner} won</span>}
+        </span>
+        <span className="home-game-players">
+          {g.players.length ? (
+            g.players.map((p) => (
+              <span key={p.token} className="home-chip" style={{ ['--pc' as string]: p.color }} title={p.name}>
+                <TokenSprite token={p.token} facing={0} />
+              </span>
+            ))
+          ) : (
+            <span className="muted small">Picking players</span>
+          )}
+        </span>
+        <span className="muted small">
+          <code>{g.id}</code> · {ago(g.updatedAt)}
+        </span>
+      </a>
+      {confirm === g.id ? (
+        <button className="btn primary danger small" onClick={() => remove(g.id)} title="Removes it from this device only">
+          Remove
+        </button>
+      ) : (
+        <button className="icon-btn" onClick={() => setConfirm(g.id)} aria-label={`Remove ${g.name} from this device`} title="Remove from this device">
+          🗑
+        </button>
+      )}
+    </div>
+  );
 
-      <div className="home-forms">
-        <form className="home-new" onSubmit={create}>
-          <label htmlFor="game-name">Start a new game</label>
-          <div className="home-new-row">
-            <input id="game-name" value={name} maxLength={60} placeholder={suggestion()} onChange={(e) => setName(e.target.value)} autoComplete="off" />
-            <button className="btn primary" type="submit">
-              Start
-            </button>
+  return (
+    <div className="setup home retro">
+      <header className="hm-hero">
+        <div className="hm-tokens" aria-hidden>
+          {['car', 'ship', 'jet', 'helicopter'].map((t, i) => (
+            <span key={t} className="hm-token" style={{ ['--i' as string]: i }}>
+              <TokenSprite token={t} facing={[0, 180, -60, 120][i]} />
+            </span>
+          ))}
+        </div>
+        <span className="hm-kicker">★ Open for business ★</span>
+        <h1 className="hm-title">
+          <span>Game Night</span>
+          <span className="hm-title-big">Banker</span>
+        </h1>
+        <p className="hm-tag">The fan-made bank for the Ultimate Banking board game</p>
+      </header>
+
+      <div className="hm-cards">
+        <form className="hm-card hm-start" onSubmit={create}>
+          <div className="hm-band">
+            <small>Host a game</small>
+            <b>New game</b>
           </div>
-          <p className="muted small">You'll get a game code to share, like squid-juggles-pancakes.</p>
+          <div className="hm-body">
+            <p className="hm-lead">Pick your tokens, then share the game code so everyone can follow along.</p>
+            <button className="hm-go" type="submit" onClick={() => play('kaching')}>
+              <span className="hm-go-text">
+                <b>Start game</b>
+                <small>Everyone begins with M1,500</small>
+              </span>
+              <svg className="hm-go-arrow" viewBox="0 0 64 32" aria-hidden>
+                <path d="M2 16 L22 2 V10 H62 V22 H22 V30 Z" />
+              </svg>
+            </button>
+            <p className="hm-fine">You can name the game later from its menu.</p>
+          </div>
         </form>
 
-        <form className="home-new" onSubmit={join}>
-          <label htmlFor="game-code">Join an existing game</label>
-          <div className="home-new-row">
+        <form className="hm-card hm-join" onSubmit={join}>
+          <div className="hm-band">
+            <small>Already playing?</small>
+            <b>Join a game</b>
+          </div>
+          <div className="hm-body">
+            <label htmlFor="game-code">Enter the game code</label>
             <input
               id="game-code"
               value={code}
@@ -93,55 +170,26 @@ export function Home() {
               autoCapitalize="none"
               spellCheck={false}
             />
-            <button className="btn secondary" type="submit" disabled={!normalizeCode(code) || joining}>
-              {joining ? 'Joining…' : 'Join'}
+            <button className="hm-join-btn" type="submit" disabled={!normalizeCode(code) || joining}>
+              {joining ? 'Finding game…' : 'Join game →'}
             </button>
+            {joinError ? <p className="home-error small">{joinError}</p> : <p className="hm-fine">Ask the host for their three-word code, or paste their link.</p>}
           </div>
-          {joinError ? <p className="home-error small">{joinError}</p> : <p className="muted small">Type the code, or paste the link someone shared.</p>}
         </form>
       </div>
 
       <section className="home-list">
-        <h2>Your games</h2>
-        {games.length === 0 && <p className="muted">Games you start or join on this device show up here.</p>}
-        {games.map((g) => (
-          <div key={g.id} className="home-game">
-            <a
-              className="home-game-main"
-              href={`/game/${g.id}`}
-              onClick={(e) => {
-                e.preventDefault();
-                navigate(`/game/${g.id}`);
-              }}
-            >
-              <span className="home-game-name">{g.name}</span>
-              <span className="home-game-players">
-                {g.players.length ? (
-                  g.players.map((p) => (
-                    <span key={p.token} className="home-chip" style={{ ['--pc' as string]: p.color }} title={p.name}>
-                      <TokenSprite token={p.token} facing={0} />
-                    </span>
-                  ))
-                ) : (
-                  <span className="muted small">Picking players</span>
-                )}
-              </span>
-              <span className="muted small">
-                <code>{g.id}</code> · {ago(g.updatedAt)}
-              </span>
-            </a>
-            {confirm === g.id ? (
-              <button className="btn primary danger small" onClick={() => remove(g.id)} title="Removes it from this device only">
-                Remove
-              </button>
-            ) : (
-              <button className="icon-btn" onClick={() => setConfirm(g.id)} aria-label={`Remove ${g.name} from this device`} title="Remove from this device">
-                🗑
-              </button>
-            )}
-          </div>
-        ))}
+        <h2>Playing</h2>
+        {playing.length === 0 && <p className="muted">Games you start or join on this device show up here.</p>}
+        {playing.map((g) => row(g, null))}
       </section>
+      {finished.length > 0 && (
+        <section className="home-list">
+          <h2>Finished</h2>
+          {finished.map((g) => row(g, results.get(g.id)?.winner ?? null))}
+        </section>
+      )}
+      <p className="muted small home-foot">Only games this device has started or joined are listed here.</p>
     </div>
   );
 }

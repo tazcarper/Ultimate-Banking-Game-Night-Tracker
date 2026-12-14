@@ -5,6 +5,7 @@ import { Sheet, money, tokenIcon } from './common';
 import { isMuted, setMuted } from './sound';
 import { navigate } from './router';
 import type { SyncStatus } from './store';
+import { startNewGame } from './newGame';
 import { TokenSprite } from './TokenSprite';
 
 /** Blocking sheet shown while a player owes more than their cash. */
@@ -154,11 +155,40 @@ const SAVE_TEXT: Record<SyncStatus, string> = {
   offline: "Can't reach the cloud right now. Moves are saved on this device and will upload when the connection is back.",
 };
 
-export function MenuSheet({ onNewGame, onClose, sync }: { onNewGame: () => void; onClose: () => void; sync: SyncStatus }) {
+export function MenuSheet({
+  onNewGame,
+  onClose,
+  sync,
+  name,
+  onRename,
+}: {
+  onNewGame: () => void;
+  onClose: () => void;
+  sync: SyncStatus;
+  name: string;
+  onRename: (name: string) => void;
+}) {
+  const [draft, setDraft] = useState(name);
+  const saveName = () => {
+    const n = draft.trim().slice(0, 60);
+    if (n && n !== name) onRename(n);
+    else setDraft(name);
+  };
   const [muted, setM] = useState(isMuted());
   const [confirm, setConfirm] = useState(false);
   return (
     <Sheet title="Menu" onClose={onClose}>
+      <form
+        className="rename"
+        onSubmit={(e) => {
+          e.preventDefault();
+          saveName();
+          (document.activeElement as HTMLElement | null)?.blur();
+        }}
+      >
+        <label htmlFor="rename">Game name</label>
+        <input id="rename" value={draft} maxLength={60} onChange={(e) => setDraft(e.target.value)} onBlur={saveName} autoComplete="off" />
+      </form>
       <div className="actions">
         <button
           className="btn secondary"
@@ -187,7 +217,8 @@ export function MenuSheet({ onNewGame, onClose, sync }: { onNewGame: () => void;
   );
 }
 
-export function GameOver({ state, onNewGame, onUndo }: { state: GameState; onNewGame: () => void; onUndo: () => void }) {
+export function GameOver({ state, gameName, onUndo }: { state: GameState; gameName: string; onUndo: () => void }) {
+  const [undoing, setUndoing] = useState(false);
   const rows = standings(state);
   const winner = rows[0];
   const tie = rows.length > 1 && rows[1].total === winner.total && !rows[1].player.bankrupt;
@@ -198,33 +229,84 @@ export function GameOver({ state, onNewGame, onUndo }: { state: GameState; onNew
           <i key={i} style={{ ['--i' as string]: i, ['--c' as string]: ['#f5d90a', '#E69F00', '#56B4E9', '#009E73', '#CC79A7'][i % 5] }} />
         ))}
       </div>
-      <div className="gameover-card" style={{ ['--pc' as string]: winner.player.color }}>
-        <div className="winner-token"><TokenSprite token={winner.player.token} /></div>
-        <h1>{winner.player.name} wins!</h1>
-        <p className="winner-total">{money(winner.total)}</p>
-        {tie && <p className="muted">Tie on wealth, broken by the most expensive property owned.</p>}
-        <ol className="standings">
-          {rows.map((r, i) => (
-            <li key={r.player.id} style={{ ['--pc' as string]: r.player.color }}>
-              <span className="pos">{i + 1}</span>
-              <span className="who">
-                {tokenIcon(r.player.token)} {r.player.name}
-                {r.player.bankrupt && <small> bankrupt</small>}
-              </span>
-              <span className="nums">
-                {money(r.cash)} cash + {money(r.property)} property
-              </span>
-              <b>{money(r.total)}</b>
-            </li>
-          ))}
-        </ol>
+      <div className="scorecard">
+        <div className="sc-frame">
+          <header className="sc-head">
+            <span className="sc-kicker">★ Official Results ★</span>
+            <h1>Final Scorecard</h1>
+            <span className="sc-sub">
+              {gameName} · {state.log.length} plays
+            </span>
+          </header>
+          <div className="sc-champ" style={{ ['--pc' as string]: winner.player.color }}>
+            <div className="sc-medal">
+              <TokenSprite token={winner.player.token} />
+            </div>
+            <div>
+              <div className="sc-champ-label">Champion</div>
+              <div className="sc-champ-name">{winner.player.name}</div>
+              <div className="sc-champ-total">{money(winner.total)}</div>
+            </div>
+          </div>
+          {tie && <p className="sc-note">Tie on wealth, broken by the most expensive property owned.</p>}
+          <table className="sc-table">
+            <thead>
+              <tr>
+                <th>Place</th>
+                <th>Player</th>
+                <th className="num">Cash</th>
+                <th className="num">Property</th>
+                <th className="num">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={r.player.id} className={`place-${i + 1}`} style={{ ['--pc' as string]: r.player.color }}>
+                  <td>
+                    <span className="sc-place">{['1st', '2nd', '3rd', '4th'][i]}</span>
+                  </td>
+                  <td className="sc-who">
+                    <span className="sc-token">
+                      <TokenSprite token={r.player.token} />
+                    </span>
+                    {r.player.name}
+                    {r.player.bankrupt && <span className="sc-stamp">Bankrupt</span>}
+                  </td>
+                  <td className="num">{money(r.cash)}</td>
+                  <td className="num">{money(r.property)}</td>
+                  <td className="num total">{money(r.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        <details className="gameover-log">
+          <summary>Game log ({state.log.length} entries)</summary>
+          <ol className="history">
+            {state.log.map((e, i) => (
+              <li key={i}>
+                {e.text}
+                {e.boardHint && <span className="hint">{e.boardHint}</span>}
+              </li>
+            ))}
+          </ol>
+        </details>
         <div className="actions">
-          <button className="btn primary big" onClick={onNewGame}>
-            New game
+          <button className="btn primary big" onClick={() => startNewGame()}>
+            Start a new game
           </button>
-          <button className="btn ghost" onClick={onUndo}>
-            Undo the last action
+          <button className="btn secondary" onClick={() => navigate('/')}>
+            All games
           </button>
+          {undoing ? (
+            <button className="btn ghost" onClick={onUndo}>
+              Yes, undo the bankruptcy and keep playing
+            </button>
+          ) : (
+            <button className="btn ghost small" onClick={() => setUndoing(true)}>
+              Undo the last action…
+            </button>
+          )}
+        </div>
         </div>
       </div>
     </div>
