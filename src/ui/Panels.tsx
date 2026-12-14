@@ -160,9 +160,6 @@ export function MenuSheet({ onNewGame, onClose }: { onNewGame: () => void; onClo
         >
           {muted ? '🔇 Sound off' : '🔊 Sound on'}
         </button>
-        <a className="btn secondary" href="#lab">
-          🎬 Animation lab
-        </a>
         {confirm ? (
           <button className="btn primary danger" onClick={onNewGame}>
             Yes, end this game and start over

@@ -135,7 +135,12 @@ npm run build:single  # one self-contained HTML file → dist-single/index.html
 - **`src/engine/engine.ts`** is a pure, UI-free rules engine. A game is stored as the player setup plus a list of actions, and the current state is a replay of that list. That's what makes unlimited undo and save/resume trivial.
 - **`src/data/game.ts`** holds the board layout (36 spaces), the 22 Title Deeds and the 23 Event cards for the 2015 US edition.
 - **`src/ui/`** holds the screens: setup, board map, property and Event sheets, auction, debt, game over, and the effects layer (coins, sounds, confetti).
-- Player colours use the colour-blind-safe Okabe–Ito palette, and animations respect `prefers-reduced-motion`.
+- **`src/ui/three/`** is the 3D board layer (Three.js, lazy-loaded): animated tokens, quick-build houses, jail bars and particle effects. Browsers without WebGL fall back to 2D sprites.
+- Player colours use the colour-blind-safe Okabe–Ito palette. Animations always play, even with the OS reduce-motion setting on.
+
+### 🎬 Animation Lab
+
+There's a hidden test page for reviewing the token, house and jail animations. Add `#lab` to the end of the app's address (for example `http://localhost:5173/#lab`). You can pick a token and a scenario, slow it down, pause it and loop it. It isn't linked from the app itself.
 
 ### 🚀 Deploying
 

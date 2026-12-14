@@ -68,9 +68,6 @@ export function Setup({ onStart }: { onStart: (p: PlayerSetup[]) => void }) {
       <button className="btn primary big" disabled={order.length < 2} onClick={start}>
         {order.length < 2 ? 'Pick at least 2 tokens' : `Start game · M${START_CASH.toLocaleString()} each`}
       </button>
-      <a className="btn ghost small setup-lab" href="#lab">
-        🎬 Preview the token animations
-      </a>
     </div>
   );
 }
