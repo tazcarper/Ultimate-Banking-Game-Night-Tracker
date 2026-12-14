@@ -74,6 +74,8 @@ const D2R = Math.PI / 180;
 /** Jet's landing circle, and how long a car or boat takes to cross the board to Jail. */
 const CIRCLE = 1500;
 const CAR_ACC = 0.3;
+/** How each token carries its weight: spring frequency (Hz) and damping. Lower = heavier, more drift. */
+const MOMENTUM: Record<string, [number, number]> = { car: [3.4, 0.62], ship: [2.1, 0.78], jet: [2.6, 0.8], helicopter: [2.3, 0.6] };
 const CAR_BRAKE = 0.16;
 /** After touching down short of its space, the jet rolls to a stop on it. */
 const ROLL = 700;
@@ -120,6 +122,7 @@ interface Tok {
   lastHeading: number;
   trailClock: number;
   rearPrev: { x: number; z: number }[] | null;
+  prevSpeed: number;
 }
 
 interface Particle {
@@ -300,6 +303,7 @@ export class BoardScene {
       lastHeading: info.facing,
       trailClock: 0,
       rearPrev: null,
+      prevSpeed: 0,
     };
   }
 
@@ -318,6 +322,7 @@ export class BoardScene {
     t.pitch = { x: 0, v: 0 };
     t.bank = { x: 0, v: 0 };
     t.sq = { x: 1, v: 0 };
+    t.prevSpeed = 0;
     t.root.position.set(t.px.x, 0, t.pz.x);
   }
 
@@ -932,8 +937,34 @@ export class BoardScene {
             if (!trip.landed) this.land(t, trip, false);
           }
         }
-        t.px.x = targetX;
-        t.pz.x = targetZ;
+        // Momentum: the token is a mass pulled along by its point on the path through a spring,
+        // so it builds up speed, swings wide through corners, carries on a touch past the stop
+        // and settles back. It faces the way it is actually travelling.
+        const [f, z] = MOMENTUM[info.token] ?? [3, 0.75];
+        spring(t.px, targetX, dt, f, z);
+        spring(t.pz, targetZ, dt, f, z);
+        const vx = t.px.v;
+        const vz = t.pz.v;
+        const sp = Math.hypot(vx, vz);
+        const aLong = dt > 0 ? (sp - t.prevSpeed) / dt : 0;
+        t.prevSpeed = sp;
+        const moving = el >= trip.pre && el < trip.pre + trip.dur + trip.circle + trip.roll;
+        if (moving && sp > size * 1.5) {
+          const dir = Math.atan2(vz, vx) / D2R;
+          // Ignore the brief backwards drift of the settle so it never spins round.
+          if (Math.cos((dir - heading) * D2R) > 0) heading = near(t.heading.x, dir);
+        }
+        const aLat = sp * (t.heading.v || 0) * D2R; // centripetal acceleration, px/s²
+        const gl = aLong / size;
+        const gt = aLat / size;
+        if (moving && info.token === 'car') {
+          pitch = Math.max(-12, Math.min(12, -gl * 0.12)); // squat under power, dive under braking
+          bank = Math.max(-10, Math.min(10, -gt * 0.05)); // body rolls out of the corner
+          if (Math.abs(gt) > 160) this.skidFrom(t, size, 0.35); // tyres let go on a hard corner
+        } else if (moving && info.token === 'ship') {
+          pitch = Math.max(-7, Math.min(7, -gl * 0.06)) + Math.sin(idle * 1.3) * 2;
+          bank = Math.max(-10, Math.min(10, -gt * 0.045)) + Math.sin(idle * 0.9) * 3;
+        }
       }
       if (el >= trip.pre + trip.dur + trip.circle + trip.roll + trip.post) {
         t.trip = null;
