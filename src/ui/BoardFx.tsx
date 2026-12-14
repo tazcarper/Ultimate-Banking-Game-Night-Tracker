@@ -20,6 +20,29 @@ interface Point {
   h: number;
 }
 
+/**
+ * Where a house builds: on the tile's house-count badge, just inside the ring of tiles.
+ * Falls back to the same spot worked out from the tile when the badge isn't there (e.g. sold).
+ */
+function houseSpot(board: HTMLElement, space: number): Point | null {
+  const c = centre(board, space);
+  if (!c) return null;
+  const side = Math.floor(space / 9);
+  const [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][side] ?? [0, 0];
+  // The house stands up towards the camera, so perspective pushes it outwards; nudge it in.
+  const nudge = Math.min(c.w, c.h) * 0.12;
+  const badge = board.querySelector<HTMLElement>(`[data-houses="${space}"]`);
+  if (badge) {
+    const b = board.getBoundingClientRect();
+    const r = badge.getBoundingClientRect();
+    const x = r.left - b.left - board.clientLeft + r.width / 2;
+    const y = r.top - b.top - board.clientTop + r.height / 2;
+    return { x: x + dx * nudge, y: y + dy * nudge, w: c.w, h: c.h };
+  }
+  const reach = (dx ? c.w : c.h) / 2 + 10 + nudge;
+  return { ...c, x: c.x + dx * reach, y: c.y + dy * reach };
+}
+
 function centre(board: HTMLElement, space: number): Point | null {
   const el = board.querySelector<HTMLElement>(`[data-space="${space}"]`);
   if (!el) return null;
@@ -195,7 +218,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         sc.move(m.player, pts, m.fly);
       }
       for (const d of newDrops) {
-        const at = centre(board, DEED_SPACE[d.deed]);
+        const at = houseSpot(board, DEED_SPACE[d.deed]);
         if (!at) continue;
         const owner = state.props[d.deed].owner;
         const color = owner !== null ? state.players[owner].color : COLOR_HEX[DEED_BY_ID[d.deed].color];

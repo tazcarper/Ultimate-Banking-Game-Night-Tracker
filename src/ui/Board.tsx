@@ -94,16 +94,7 @@ export function Board({
             onClick={() => onSpace(i)}
             aria-label={`${deed.name}${owner ? `, owned by ${owner.name}, ${prop.level} ${prop.level === 1 ? 'house' : 'houses'}, rent ${rentFor(state, deed.id)}` : `, unowned, ${deed.price}`}`}
           >
-            <span className="band">
-              {owner && (
-                <span className="cell-houses" aria-hidden title={`${prop.level} ${prop.level === 1 ? 'house' : 'houses'}`}>
-                  <svg viewBox="0 0 10 10">
-                    <path d="M5 1 L9.5 5 H8 V9 H2 V5 H0.5 Z" />
-                  </svg>
-                  {prop.level}
-                </span>
-              )}
-            </span>
+            <span className="band" />
             <span className="cell-num">{deed.id}</span>
             <span className="cell-name">{deed.short}</span>
             {owner ? (
@@ -115,6 +106,24 @@ export function Board({
             )}
             {!bare && <Tokens state={state} index={i} hidden={fx.moving} />}
           </button>
+        );
+      })}
+      {BOARD.map((space, i) => {
+        if (space.kind !== 'property') return null;
+        const prop = state.props[space.deed];
+        const owner = prop.owner !== null ? state.players[prop.owner] : null;
+        if (!owner) return null;
+        const { row, col } = pos(i);
+        // House count sits just inside the ring of tiles, on the board's inner area.
+        return (
+          <div key={`h${i}`} className={`house-slot side-${Math.floor(i / 9)}`} style={{ gridRow: row, gridColumn: col, ['--owner' as string]: owner.color }} aria-hidden>
+            <span className="cell-houses" data-houses={i}>
+              <svg viewBox="0 0 10 10">
+                <path d="M5 1 L9.5 5 H8 V9 H2 V5 H0.5 Z" />
+              </svg>
+              {prop.level}
+            </span>
+          </div>
         );
       })}
       <div className="board-center" data-fx="bank">
