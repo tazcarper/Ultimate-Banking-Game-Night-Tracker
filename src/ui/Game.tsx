@@ -144,7 +144,7 @@ export function Game({
     setUi(null);
   };
 
-  if (state.over) return <GameOver state={state} onNewGame={newGame} onUndo={doUndo} />;
+  if (state.over) return <GameOver state={state} gameName={gameName} onUndo={doUndo} />;
 
   return (
     <div className="game">

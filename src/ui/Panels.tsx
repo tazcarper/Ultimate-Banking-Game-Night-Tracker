@@ -5,6 +5,7 @@ import { Sheet, money, tokenIcon } from './common';
 import { isMuted, setMuted } from './sound';
 import { navigate } from './router';
 import type { SyncStatus } from './store';
+import { startNewGame } from './newGame';
 import { TokenSprite } from './TokenSprite';
 
 /** Blocking sheet shown while a player owes more than their cash. */
@@ -187,7 +188,8 @@ export function MenuSheet({ onNewGame, onClose, sync }: { onNewGame: () => void;
   );
 }
 
-export function GameOver({ state, onNewGame, onUndo }: { state: GameState; onNewGame: () => void; onUndo: () => void }) {
+export function GameOver({ state, gameName, onUndo }: { state: GameState; gameName: string; onUndo: () => void }) {
+  const [undoing, setUndoing] = useState(false);
   const rows = standings(state);
   const winner = rows[0];
   const tie = rows.length > 1 && rows[1].total === winner.total && !rows[1].player.bankrupt;
@@ -199,6 +201,7 @@ export function GameOver({ state, onNewGame, onUndo }: { state: GameState; onNew
         ))}
       </div>
       <div className="gameover-card" style={{ ['--pc' as string]: winner.player.color }}>
+        <p className="gameover-name">{gameName} · Final scorecard</p>
         <div className="winner-token"><TokenSprite token={winner.player.token} /></div>
         <h1>{winner.player.name} wins!</h1>
         <p className="winner-total">{money(winner.total)}</p>
@@ -218,13 +221,33 @@ export function GameOver({ state, onNewGame, onUndo }: { state: GameState; onNew
             </li>
           ))}
         </ol>
+        <details className="gameover-log">
+          <summary>Game log ({state.log.length} entries)</summary>
+          <ol className="history">
+            {state.log.map((e, i) => (
+              <li key={i}>
+                {e.text}
+                {e.boardHint && <span className="hint">{e.boardHint}</span>}
+              </li>
+            ))}
+          </ol>
+        </details>
         <div className="actions">
-          <button className="btn primary big" onClick={onNewGame}>
-            New game
+          <button className="btn primary big" onClick={() => startNewGame()}>
+            Start a new game
           </button>
-          <button className="btn ghost" onClick={onUndo}>
-            Undo the last action
+          <button className="btn secondary" onClick={() => navigate('/')}>
+            All games
           </button>
+          {undoing ? (
+            <button className="btn ghost" onClick={onUndo}>
+              Yes, undo the bankruptcy and keep playing
+            </button>
+          ) : (
+            <button className="btn ghost small" onClick={() => setUndoing(true)}>
+              Undo the last action…
+            </button>
+          )}
         </div>
       </div>
     </div>

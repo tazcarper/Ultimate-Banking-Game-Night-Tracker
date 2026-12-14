@@ -2288,3 +2288,38 @@ h3 {
   word-break: break-all;
   user-select: all;
 }
+.gameover-name {
+  color: var(--muted);
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.gameover-log {
+  text-align: left;
+  margin: 6px 0 4px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--line);
+}
+.gameover-log summary {
+  cursor: pointer;
+  padding: 10px 14px;
+  font-weight: 700;
+}
+.gameover-log .history {
+  max-height: 40vh;
+  overflow: auto;
+  padding: 0 14px 12px 34px;
+}
+.home-game.done {
+  opacity: 0.85;
+}
+.home-winner {
+  margin-left: 8px;
+  font-size: 0.8em;
+  font-weight: 700;
+  color: var(--gold);
+}
+.home-foot {
+  text-align: center;
+}
