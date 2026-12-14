@@ -10,6 +10,7 @@ A web app that replaces the electronic banking unit from the Monopoly Ultimate B
 - **Auctions** run on a 5-second clock that restarts on every +20 bid. A manual-entry fallback is there too.
 - **Debt**: when a payment is more than a player's cash, they hand over properties at purchase price until it's covered. Bankruptcy ends the game and shows final standings.
 - **Undo anything** from the toolbar, the board centre or the history. The game saves in the browser after every action.
+- **Token positions**: tapping a space marks who is standing there (including Just Visiting and Free Parking), and tokens show on the board map.
 - The board centre always says what to change on the physical board, e.g. "Move the house on Boardwalk to level 3".
 
 Rules come from the rulebook plus the house rulings in [`docs/game-data/event-cards.md`](docs/game-data/event-cards.md).

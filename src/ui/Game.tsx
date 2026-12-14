@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BOARD, GO_SALARY, JAIL_FEE, LOCATION_FEE } from '../data/game';
+import { BOARD, FREE_PARKING_SPACE, GO_SALARY, JAIL_FEE, JAIL_SPACE, LOCATION_FEE } from '../data/game';
 import { can, type Action, type GameState } from '../engine/engine';
 import { Auction } from './Auction';
 import { Board } from './Board';
@@ -14,13 +14,15 @@ import { play } from './sound';
 type Ui =
   | null
   | { kind: 'property'; deed: number; via: 'land' | 'move'; actor?: number }
-  | { kind: 'event' }
-  | { kind: 'location' }
-  | { kind: 'corner'; space: 'go' | 'jail' | 'goToJail' }
+  | { kind: 'event'; at?: number }
+  | { kind: 'location'; at?: number }
+  | { kind: 'corner'; space: Corner }
   | { kind: 'player'; id: number }
   | { kind: 'auction'; deed: number }
   | { kind: 'history' }
   | { kind: 'menu' };
+
+type Corner = 'go' | 'jail' | 'goToJail' | 'freeParking';
 
 interface Toast {
   id: number;
@@ -102,11 +104,9 @@ export function Game({
       case 'property':
         return setUi({ kind: 'property', deed: space.deed, via: 'land' });
       case 'event':
-        return setUi({ kind: 'event' });
+        return setUi({ kind: 'event', at: i });
       case 'location':
-        return setUi({ kind: 'location' });
-      case 'freeParking':
-        return setToast({ id: Date.now(), text: 'Free Parking: relax, nothing happens.' });
+        return setUi({ kind: 'location', at: i });
       default:
         return setUi({ kind: 'corner', space: space.kind });
     }
@@ -239,6 +239,7 @@ export function Game({
       {ui?.kind === 'event' && (
         <EventSheet
           state={state}
+          at={ui.at}
           defaultActor={state.turn}
           dispatch={dispatch}
           onMove={(actor) => {
@@ -251,6 +252,7 @@ export function Game({
       {ui?.kind === 'location' && (
         <LocationSheet
           state={state}
+          at={ui.at}
           dispatch={dispatch}
           onPaid={(actor) => {
             setUi(null);
@@ -275,17 +277,19 @@ export function Game({
 
 function LocationSheet({
   state,
+  at,
   dispatch,
   onPaid,
   onClose,
 }: {
   state: GameState;
+  at?: number;
   dispatch: (a: Action) => boolean;
   onPaid: (actor: number) => void;
   onClose: () => void;
 }) {
   const [actor, setActor] = useState(state.turn);
-  const a: Action = { type: 'locationFee', player: actor };
+  const a: Action = { type: 'locationFee', player: actor, at };
   return (
     <Sheet title="⌖ Location" onClose={onClose}>
       <p>Pay {money(LOCATION_FEE)} to move to any property. Buy it if it's unowned, or raise the rent if it's yours. No GO salary on the way.</p>
@@ -294,7 +298,10 @@ function LocationSheet({
         <button className="btn primary big" disabled={!can(state, a)} onClick={() => dispatch(a) && onPaid(actor)}>
           Pay {money(LOCATION_FEE)} and pick the property
         </button>
-        <button className="btn secondary" onClick={onClose}>
+        <button
+          className="btn secondary"
+          onClick={() => (at === undefined ? onClose() : dispatch({ type: 'moveTo', player: actor, space: at }) && onClose())}
+        >
           Stay put, do nothing
         </button>
       </div>
@@ -309,22 +316,36 @@ function CornerSheet({
   onClose,
 }: {
   state: GameState;
-  space: 'go' | 'jail' | 'goToJail';
+  space: Corner;
   dispatch: (a: Action) => boolean;
   onClose: () => void;
 }) {
   const [actor, setActor] = useState(state.turn);
   const p = state.players[actor];
   const run = (a: Action) => dispatch(a) && onClose();
+  const title = { go: '➜ GO', jail: '▦ Jail / Just Visiting', goToJail: '⛓ Go to Jail', freeParking: 'P Free Parking' }[space];
+  const jailed = state.players.filter((x) => x.inJail && !x.bankrupt);
   return (
-    <Sheet title={space === 'go' ? '➜ GO' : space === 'jail' ? '▦ Jail' : '⛓ Go to Jail'} onClose={onClose}>
-      <ActorPicker state={state} value={actor} onChange={setActor} />
+    <Sheet title={title} onClose={onClose}>
+      {space === 'jail' && jailed.length > 0 && (
+        <p className="muted">In Jail: {jailed.map((x) => `${tokenIcon(x.token)} ${x.name}`).join(', ')}</p>
+      )}
+      <ActorPicker state={state} value={actor} onChange={setActor} label="Who landed here?" />
       <div className="actions">
         {space === 'go' && (
-          <button className="btn primary big" onClick={() => run({ type: 'go', player: actor })}>
-            Collect {money(GO_SALARY)}
+          <button className="btn primary big" onClick={() => run({ type: 'go', player: actor, landed: true })}>
+            Landed on GO: collect {money(GO_SALARY)}
           </button>
         )}
+        {space === 'freeParking' &&
+          (p.inJail ? (
+            <p className="note">{p.name} is in Jail.</p>
+          ) : (
+            <button className="btn primary big" onClick={() => run({ type: 'moveTo', player: actor, space: FREE_PARKING_SPACE })}>
+              {p.name} is on Free Parking
+              <small>Relax, nothing happens</small>
+            </button>
+          ))}
         {space === 'goToJail' &&
           (p.inJail ? (
             <p className="note">{p.name} is already in Jail.</p>
@@ -346,7 +367,10 @@ function CornerSheet({
               <p className="muted">After 3 turns without a double, you must pay {money(JAIL_FEE)}.</p>
             </>
           ) : (
-            <p className="note">Just visiting. Nothing happens.</p>
+            <button className="btn primary big" onClick={() => run({ type: 'moveTo', player: actor, space: JAIL_SPACE })}>
+              {p.name} is Just Visiting
+              <small>Nothing happens. Marks {p.name}'s token on the Jail space.</small>
+            </button>
           ))}
       </div>
     </Sheet>

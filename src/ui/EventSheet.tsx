@@ -60,12 +60,15 @@ function DeedChips({ deeds, value, onPick }: { deeds: number[]; value?: number; 
 
 export function EventSheet({
   state,
+  at,
   defaultActor,
   dispatch,
   onMove,
   onClose,
 }: {
   state: GameState;
+  /** Board space of the Event space tapped, if any: marks the player there. */
+  at?: number;
   defaultActor: number;
   dispatch: (a: Action) => boolean;
   /** Card moved the player: let them pick the property on the board. */
@@ -85,7 +88,7 @@ export function EventSheet({
     return EVENT_CARDS.filter((c) => `${c.id} ${c.title} ${c.flavour} ${c.instruction}`.toLowerCase().includes(q));
   }, [query]);
 
-  const action: Action | null = card ? { type: 'event', player: actor, card: card.id, deed, other, otherDeed } : null;
+  const action: Action | null = card ? { type: 'event', player: actor, card: card.id, deed, other, otherDeed, at } : null;
 
   // Preview the result by running the action against the current state.
   const preview = useMemo(() => {

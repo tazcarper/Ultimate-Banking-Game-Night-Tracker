@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { COLOR_HEX, DEED_BY_ID, GO_SALARY, JAIL_FEE } from '../data/game';
+import { COLOR_HEX, DEED_BY_ID, GO_SALARY, JAIL_FEE, spaceName } from '../data/game';
 import { can, netWorth, ownedBy, standings, type Action, type GameState } from '../engine/engine';
 import { Sheet, money, tokenIcon } from './common';
 import { isMuted, setMuted } from './sound';
@@ -69,6 +69,7 @@ export function PlayerSheet({
         <span>Cash {money(p.cash)}</span>
         <span>Property {money(netWorth(state, p.id) - p.cash)}</span>
         <span>Worth {money(netWorth(state, p.id))}</span>
+        <span>{p.inJail ? 'In Jail' : p.position === 9 ? 'On Just Visiting' : `On ${spaceName(p.position)}`}</span>
       </div>
       <div className="quick-grid">
         <button className="btn tile" onClick={() => run({ type: 'go', player: p.id })}>

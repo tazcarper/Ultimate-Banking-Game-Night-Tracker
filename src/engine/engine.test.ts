@@ -277,6 +277,38 @@ describe('debt and bankruptcy', () => {
   });
 });
 
+describe('positions', () => {
+  it('starts everyone on GO', () => {
+    expect(run().players.map((p) => p.position)).toEqual([0, 0, 0]);
+  });
+  it('marks Just Visiting and other spaces', () => {
+    const s = run({ type: 'moveTo', player: 1, space: 9 });
+    expect(s.players[1].position).toBe(9);
+    expect(s.players[1].inJail).toBe(false);
+    expect(s.log.at(-1)?.text).toBe('Ship is on Jail (just visiting).');
+  });
+  it('follows property actions, Jail and Gridlock', () => {
+    let s = run({ type: 'buy', player: 0, deed: 22 });
+    expect(s.players[0].position).toBe(35);
+    s = then(s, { type: 'payRent', player: 1, deed: 22 }, { type: 'goToJail', player: 2 });
+    expect(s.players[1].position).toBe(35);
+    expect(s.players[2].position).toBe(9);
+    s = then(s, { type: 'event', player: 0, card: 12, at: 2 });
+    expect(s.players.map((p) => p.position)).toEqual([18, 18, 9]);
+  });
+  it('does not mark a jailed player as visiting', () => {
+    const s = run({ type: 'goToJail', player: 0 });
+    expect(can(s, { type: 'moveTo', player: 0, space: 9 })).toBe(false);
+  });
+  it('sets the Location space before the move and GO on landing', () => {
+    let s = run({ type: 'locationFee', player: 0, at: 7 });
+    expect(s.players[0].position).toBe(7);
+    s = then(s, { type: 'go', player: 1, landed: true }, { type: 'go', player: 0 });
+    expect(s.players[1].position).toBe(0);
+    expect(s.players[0].position).toBe(7);
+  });
+});
+
 describe('turns', () => {
   it('rotates turns', () => {
     const s = run({ type: 'endTurn' }, { type: 'endTurn' }, { type: 'endTurn' });

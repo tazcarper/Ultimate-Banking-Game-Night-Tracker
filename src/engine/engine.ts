@@ -3,7 +3,13 @@ import {
   COLOR_NAME,
   DEED_BY_ID,
   DEED_SIDE,
+  DEED_SPACE,
   DEEDS,
+  FREE_PARKING_SPACE,
+  GO_SPACE,
+  JAIL_SPACE,
+  BOARD,
+  spaceName,
   EVENT_BY_ID,
   GO_SALARY,
   HIGHWAY_TAX_PER_PROPERTY,
@@ -33,6 +39,8 @@ export interface PlayerSetup {
 export interface Player extends PlayerSetup {
   id: PlayerId;
   cash: number;
+  /** Board space the token is on (0 = GO), as told to the app. */
+  position: number;
   inJail: boolean;
   bankrupt: boolean;
 }
@@ -82,12 +90,13 @@ export type Action =
   | { type: 'auctionWin'; player: PlayerId; deed: number; price: number }
   | { type: 'payRent'; player: PlayerId; deed: number }
   | { type: 'raiseOwn'; player: PlayerId; deed: number }
-  | { type: 'go'; player: PlayerId }
-  | { type: 'locationFee'; player: PlayerId }
+  | { type: 'go'; player: PlayerId; landed?: boolean }
+  | { type: 'locationFee'; player: PlayerId; at?: number }
+  | { type: 'moveTo'; player: PlayerId; space: number }
   | { type: 'goToJail'; player: PlayerId }
   | { type: 'payJail'; player: PlayerId }
   | { type: 'leaveJailFree'; player: PlayerId }
-  | { type: 'event'; player: PlayerId; card: number; deed?: number; other?: PlayerId; otherDeed?: number }
+  | { type: 'event'; player: PlayerId; card: number; deed?: number; other?: PlayerId; otherDeed?: number; at?: number }
   | { type: 'liquidate'; deed: number }
   | { type: 'adjust'; player: PlayerId; amount: number }
   | { type: 'endTurn' }
@@ -103,7 +112,7 @@ export function initialState(setup: PlayerSetup[]): GameState {
   const props: Record<number, PropState> = {};
   for (const d of DEEDS) props[d.id] = { owner: null, level: 1 };
   return {
-    players: setup.map((p, id) => ({ ...p, id, cash: START_CASH, inJail: false, bankrupt: false })),
+    players: setup.map((p, id) => ({ ...p, id, cash: START_CASH, position: GO_SPACE, inJail: false, bankrupt: false })),
     props,
     bonusDone: {},
     onTheRun: 0,
@@ -187,6 +196,7 @@ export function apply(prev: GameState, action: Action): GameState {
       requireActive(s, action.player);
       requireUnowned(s, action.deed);
       if (s.players[action.player].cash < deed.price) throw new GameError('Not enough money to buy.');
+      s.players[action.player].position = DEED_SPACE[action.deed];
       pay(s, action.player, 'bank', deed.price, `bought ${deed.name}`);
       acquire(s, action.player, action.deed, `${name(s, action.player)} bought ${deed.name} for ${deed.price}.`);
       break;
@@ -208,6 +218,7 @@ export function apply(prev: GameState, action: Action): GameState {
       requireActive(s, action.player);
       if (prop.owner === null) throw new GameError('Nobody owns this property.');
       if (prop.owner === action.player) throw new GameError('You own this property.');
+      s.players[action.player].position = DEED_SPACE[action.deed];
       const owner = prop.owner;
       if (s.players[owner].inJail) {
         s.log.push({ text: `${name(s, owner)} is in Jail, so ${name(s, action.player)} pays no rent on ${deed.name}.` });
@@ -234,6 +245,7 @@ export function apply(prev: GameState, action: Action): GameState {
       if (s.props[action.deed].owner !== action.player) throw new GameError('You do not own this property.');
       const before = s.props[action.deed].level;
       if (before >= MAX_LEVEL) throw new GameError('Rent is already at level 5.');
+      s.players[action.player].position = DEED_SPACE[action.deed];
       changeLevel(s, action.deed, +1);
       s.log.push({
         text: `${name(s, action.player)} raised the rent on ${deed.name} to level ${s.props[action.deed].level}.`,
@@ -244,21 +256,32 @@ export function apply(prev: GameState, action: Action): GameState {
     case 'go': {
       requireActive(s, action.player);
       s.players[action.player].cash += GO_SALARY;
+      if (action.landed) s.players[action.player].position = GO_SPACE;
       s.fx.push({ kind: 'transfer', from: 'bank', to: action.player, amount: GO_SALARY });
-      s.log.push({ text: `${name(s, action.player)} collected ${GO_SALARY} salary.` });
+      s.log.push({ text: `${name(s, action.player)} ${action.landed ? 'landed on GO and collected' : 'collected'} ${GO_SALARY} salary.` });
       break;
     }
     case 'locationFee': {
       requireActive(s, action.player);
       if (s.players[action.player].cash < LOCATION_FEE) throw new GameError('Not enough money for the Location fee.');
+      if (action.at !== undefined) setPosition(s, action.player, action.at);
       pay(s, action.player, 'bank', LOCATION_FEE, 'Location fee');
       s.log.push({ text: `${name(s, action.player)} paid ${LOCATION_FEE} to move to any property. No GO salary on the way.` });
+      break;
+    }
+    case 'moveTo': {
+      requireActive(s, action.player);
+      if (s.players[action.player].inJail) throw new GameError(`${name(s, action.player)} is in Jail. Get out first.`);
+      setPosition(s, action.player, action.space);
+      const here = BOARD[action.space].kind === 'jail' ? 'Jail (just visiting)' : spaceName(action.space);
+      s.log.push({ text: `${name(s, action.player)} is on ${here}.` });
       break;
     }
     case 'goToJail': {
       requireActive(s, action.player);
       if (s.players[action.player].inJail) throw new GameError('Already in Jail.');
       s.players[action.player].inJail = true;
+      s.players[action.player].position = JAIL_SPACE;
       s.fx.push({ kind: 'jail', player: action.player });
       s.log.push({ text: `${name(s, action.player)} went to Jail. No GO salary.` });
       break;
@@ -324,6 +347,7 @@ function applyEvent(s: GameState, a: Extract<Action, { type: 'event' }>) {
   const card = EVENT_BY_ID[a.card];
   if (!card) throw new GameError('Unknown Event card.');
   requireActive(s, a.player);
+  if (a.at !== undefined) setPosition(s, a.player, a.at);
   const who = name(s, a.player);
   const title = `“${card.title}”`;
 
@@ -419,11 +443,13 @@ function applyEvent(s: GameState, a: Extract<Action, { type: 'event' }>) {
       const o = otherPlayer();
       if (s.players[o].inJail) throw new GameError(`${name(s, o)} is already in Jail.`);
       s.players[o].inJail = true;
+      s.players[o].position = JAIL_SPACE;
       s.fx.push({ kind: 'jail', player: o });
       s.log.push({ text: `${who} played ${title}: ${name(s, o)} goes to Jail.` });
       break;
     }
     case 'gridlock':
+      for (const p of s.players) if (!p.inJail && !p.bankrupt) p.position = FREE_PARKING_SPACE;
       s.log.push({ text: `${who} played ${title}: everyone not in Jail moves to Free Parking. Do not pass GO.` });
       break;
     case 'onTheRun':
@@ -560,3 +586,8 @@ function requireActive(s: GameState, p: PlayerId) {
 }
 
 const name = (s: GameState, p: PlayerId) => s.players[p].name;
+
+function setPosition(s: GameState, p: PlayerId, space: number) {
+  if (!Number.isInteger(space) || !BOARD[space]) throw new GameError('Unknown space.');
+  s.players[p].position = space;
+}

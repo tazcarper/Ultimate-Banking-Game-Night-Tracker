@@ -132,12 +132,39 @@ export const BOARD: Space[] = [
 export const DEED_SIDE: Record<number, number> = {};
 /** Deeds in board order, used to find neighbours. */
 export const DEED_ORDER: number[] = [];
+/** Board space index of each deed. */
+export const DEED_SPACE: Record<number, number> = {};
 BOARD.forEach((s, i) => {
   if (s.kind === 'property') {
     DEED_SIDE[s.deed] = Math.floor(i / 9);
     DEED_ORDER.push(s.deed);
+    DEED_SPACE[s.deed] = i;
   }
 });
+
+export const JAIL_SPACE = 9;
+export const FREE_PARKING_SPACE = 18;
+export const GO_SPACE = 0;
+
+export function spaceName(i: number): string {
+  const s = BOARD[i];
+  switch (s.kind) {
+    case 'property':
+      return DEEDS.find((d) => d.id === s.deed)!.name;
+    case 'go':
+      return 'GO';
+    case 'jail':
+      return 'Jail';
+    case 'freeParking':
+      return 'Free Parking';
+    case 'goToJail':
+      return 'Go to Jail';
+    case 'event':
+      return 'an Event space';
+    case 'location':
+      return 'a Location space';
+  }
+}
 
 /** Nearest property on each side, skipping non-property spaces and wrapping around corners. */
 export function neighbours(deed: number): [number, number] {

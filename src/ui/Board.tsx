@@ -20,6 +20,20 @@ const SPECIAL: Record<Exclude<Space['kind'], 'property'>, { icon: string; label:
   location: { icon: '⌖', label: 'Location' },
 };
 
+function Tokens({ state, index }: { state: GameState; index: number }) {
+  const here = state.players.filter((p) => !p.bankrupt && p.position === index);
+  if (!here.length) return null;
+  return (
+    <span className="tokens">
+      {here.map((p) => (
+        <span key={p.id} className={`tok ${p.inJail ? 'jailed' : ''}`} style={{ ['--pc' as string]: p.color }} title={p.inJail ? `${p.name} (in Jail)` : p.name}>
+          {tokenIcon(p.token)}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export function Board({
   state,
   onSpace,
@@ -42,7 +56,7 @@ export function Board({
         const corner = i % 9 === 0;
         const style = { gridRow: row, gridColumn: col };
         if (space.kind !== 'property') {
-          const s = SPECIAL[space.kind];
+          const s = space.kind === 'jail' ? { icon: '▦', label: 'Jail / Visiting' } : SPECIAL[space.kind];
           return (
             <button
               key={i}
@@ -54,6 +68,7 @@ export function Board({
             >
               <span className="cell-icon">{s.icon}</span>
               <span className="cell-label">{s.label}</span>
+              <Tokens state={state} index={i} />
             </button>
           );
         }
@@ -83,6 +98,7 @@ export function Board({
             ) : (
               <span className="cell-price">M{deed.price}</span>
             )}
+            <Tokens state={state} index={i} />
           </button>
         );
       })}
