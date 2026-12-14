@@ -230,6 +230,8 @@ function HouseDrop({ board, drop, owner, state, onDone }: { board: HTMLElement; 
   if (!pt) return null;
   const color = owner !== null ? state.players[owner].color : COLOR_HEX[DEED_BY_ID[drop.deed].color];
   const size = Math.max(22, Math.min(pt.w, pt.h) * 0.62);
+  // Fall from about one and a half cells above the property, not from the top of the board.
+  const fall = size * 2.8;
   return (
     <span
       className={`drop ${drop.up ? 'up' : 'down'}`}
@@ -237,9 +239,11 @@ function HouseDrop({ board, drop, owner, state, onDone }: { board: HTMLElement; 
         left: pt.x,
         top: pt.y,
         ['--s' as string]: `${size}px`,
-        ['--fall' as string]: `${pt.y + size * 2}px`,
+        ['--fall' as string]: `${fall}px`,
         ['--hc' as string]: color,
         animationDelay: `${drop.delay}ms`,
+        // Keep the house and its smoke inside the board, so top-row drops don't cover the player tiles.
+        clipPath: `inset(${-(pt.y - size / 2)}px -100vmax -100vmax -100vmax)`,
       }}
     >
       {drop.up && (
@@ -248,7 +252,7 @@ function HouseDrop({ board, drop, owner, state, onDone }: { board: HTMLElement; 
             <i
               key={i}
               style={{
-                ['--y' as string]: `${-(pt.y + size * 2) * (1 - f ** 2.2)}px`,
+                ['--y' as string]: `${-fall * (1 - f ** 2.2)}px`,
                 ['--k' as string]: i % 2 ? 1 : -1,
                 animationDelay: `${drop.delay + f * 420}ms`,
               }}
