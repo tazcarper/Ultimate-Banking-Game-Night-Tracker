@@ -2323,3 +2323,251 @@ h3 {
 .home-foot {
   text-align: center;
 }
+
+/* ---------- Retro printed scorecard (game over) ---------- */
+.scorecard {
+  --paper: #f3ead3;
+  --paper-2: #e9dcbc;
+  --ink: #231c14;
+  --ink-2: #5b4a36;
+  --brick: #a8382a;
+  --slab: 'Rockwell', 'Roboto Slab', 'Zilla Slab', 'Courier New', Georgia, serif;
+  --serif: Georgia, 'Times New Roman', serif;
+  position: relative;
+  width: min(100%, 600px);
+  padding: 10px;
+  border-radius: 6px;
+  color: var(--ink);
+  background:
+    radial-gradient(120% 80% at 20% 0%, rgba(255, 255, 255, 0.35), transparent 60%),
+    radial-gradient(90% 70% at 100% 100%, rgba(120, 80, 30, 0.14), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(90, 60, 20, 0.035) 0 1px, transparent 1px 3px),
+    var(--paper);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.4);
+  transform: rotate(-0.6deg);
+  animation: sc-in 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+@keyframes sc-in {
+  from {
+    transform: translateY(40px) rotate(-6deg) scale(0.9);
+    opacity: 0;
+  }
+}
+.sc-frame {
+  border: 3px double var(--ink);
+  outline: 1.5px solid var(--ink);
+  outline-offset: 4px;
+  padding: 18px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sc-head {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sc-kicker {
+  font-family: var(--slab);
+  font-size: 0.72rem;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--brick);
+  font-weight: 700;
+}
+.sc-head h1 {
+  margin: 0 -16px;
+  padding: 8px 10px;
+  background: var(--brick);
+  color: var(--paper);
+  font-family: var(--slab);
+  font-weight: 900;
+  font-size: clamp(1.5rem, 6vw, 2.2rem);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-top: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+  text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.35);
+}
+.sc-sub {
+  font-family: var(--serif);
+  font-style: italic;
+  color: var(--ink-2);
+}
+.sc-champ {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 10px;
+  border: 1.5px dashed var(--ink-2);
+  background: rgba(255, 255, 255, 0.35);
+}
+.sc-medal {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 50px;
+  background: radial-gradient(circle at 35% 30%, #fff4c2, #e3b23c 55%, #a8761a);
+  border: 3px solid var(--ink);
+  box-shadow: 0 0 0 4px var(--paper), 0 0 0 6px var(--ink), 3px 5px 0 6px rgba(0, 0, 0, 0.25);
+  animation: sc-medal 2.4s ease-in-out infinite alternate;
+}
+@keyframes sc-medal {
+  to {
+    transform: rotate(8deg) scale(1.05);
+  }
+}
+.sc-champ-label {
+  font-family: var(--slab);
+  font-size: 0.75rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--brick);
+  font-weight: 700;
+}
+.sc-champ-name {
+  font-family: var(--slab);
+  font-size: 1.8rem;
+  font-weight: 900;
+  line-height: 1.05;
+}
+.sc-champ-total {
+  font-family: var(--serif);
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+.sc-note {
+  font-family: var(--serif);
+  font-style: italic;
+  text-align: center;
+  color: var(--ink-2);
+  font-size: 0.85rem;
+}
+.sc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--serif);
+  font-size: 0.92rem;
+}
+.sc-table th {
+  font-family: var(--slab);
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-align: left;
+  padding: 4px 6px;
+  border-bottom: 2px solid var(--ink);
+}
+.sc-table td {
+  padding: 9px 6px;
+  border-bottom: 1px dotted var(--ink-2);
+  vertical-align: middle;
+}
+.sc-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.sc-table .total {
+  font-weight: 800;
+  font-size: 1.02rem;
+}
+.sc-place {
+  display: inline-block;
+  min-width: 2.9em;
+  padding: 3px 6px;
+  text-align: center;
+  font-family: var(--slab);
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border: 2px solid var(--ink);
+  background: var(--paper-2);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+  padding-bottom: 8px;
+}
+.place-1 .sc-place {
+  background: linear-gradient(#f6d76b, #d9a521);
+}
+.place-2 .sc-place {
+  background: linear-gradient(#eef0f2, #b5bcc4);
+}
+.place-3 .sc-place {
+  background: linear-gradient(#e7ad79, #b06a35);
+}
+.place-1 td {
+  background: rgba(227, 178, 60, 0.16);
+}
+.sc-who {
+  font-weight: 700;
+  position: relative;
+}
+.sc-token {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-radius: 50%;
+  font-size: 18px;
+  background: var(--pc);
+  border: 1.5px solid var(--ink);
+}
+.sc-stamp {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  font-family: var(--slab);
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brick);
+  border: 2px solid var(--brick);
+  border-radius: 3px;
+  transform: rotate(-8deg);
+  opacity: 0.85;
+}
+.scorecard .gameover-log {
+  background: rgba(255, 255, 255, 0.3);
+  border: 1px solid var(--ink-2);
+  border-radius: 2px;
+  color: var(--ink);
+  font-family: var(--serif);
+}
+.scorecard .gameover-log .hint {
+  color: var(--brick);
+}
+.scorecard .actions .btn {
+  border-radius: 4px;
+  font-family: var(--slab);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.scorecard .btn.primary {
+  background: var(--brick);
+  color: var(--paper);
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.scorecard .btn.secondary {
+  background: var(--paper-2);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.scorecard .btn.ghost {
+  color: var(--ink-2);
+}
+@media (max-width: 460px) {
+  .sc-table th:nth-child(3),
+  .sc-table td:nth-child(3),
+  .sc-table th:nth-child(4),
+  .sc-table td:nth-child(4) {
+    display: none;
+  }
+}

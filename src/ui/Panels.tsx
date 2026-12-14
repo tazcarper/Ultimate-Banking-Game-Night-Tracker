@@ -200,27 +200,56 @@ export function GameOver({ state, gameName, onUndo }: { state: GameState; gameNa
           <i key={i} style={{ ['--i' as string]: i, ['--c' as string]: ['#f5d90a', '#E69F00', '#56B4E9', '#009E73', '#CC79A7'][i % 5] }} />
         ))}
       </div>
-      <div className="gameover-card" style={{ ['--pc' as string]: winner.player.color }}>
-        <p className="gameover-name">{gameName} · Final scorecard</p>
-        <div className="winner-token"><TokenSprite token={winner.player.token} /></div>
-        <h1>{winner.player.name} wins!</h1>
-        <p className="winner-total">{money(winner.total)}</p>
-        {tie && <p className="muted">Tie on wealth, broken by the most expensive property owned.</p>}
-        <ol className="standings">
-          {rows.map((r, i) => (
-            <li key={r.player.id} style={{ ['--pc' as string]: r.player.color }}>
-              <span className="pos">{i + 1}</span>
-              <span className="who">
-                {tokenIcon(r.player.token)} {r.player.name}
-                {r.player.bankrupt && <small> bankrupt</small>}
-              </span>
-              <span className="nums">
-                {money(r.cash)} cash + {money(r.property)} property
-              </span>
-              <b>{money(r.total)}</b>
-            </li>
-          ))}
-        </ol>
+      <div className="scorecard">
+        <div className="sc-frame">
+          <header className="sc-head">
+            <span className="sc-kicker">★ Official Results ★</span>
+            <h1>Final Scorecard</h1>
+            <span className="sc-sub">
+              {gameName} · {state.log.length} plays
+            </span>
+          </header>
+          <div className="sc-champ" style={{ ['--pc' as string]: winner.player.color }}>
+            <div className="sc-medal">
+              <TokenSprite token={winner.player.token} />
+            </div>
+            <div>
+              <div className="sc-champ-label">Champion</div>
+              <div className="sc-champ-name">{winner.player.name}</div>
+              <div className="sc-champ-total">{money(winner.total)}</div>
+            </div>
+          </div>
+          {tie && <p className="sc-note">Tie on wealth, broken by the most expensive property owned.</p>}
+          <table className="sc-table">
+            <thead>
+              <tr>
+                <th>Place</th>
+                <th>Player</th>
+                <th className="num">Cash</th>
+                <th className="num">Property</th>
+                <th className="num">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={r.player.id} className={`place-${i + 1}`} style={{ ['--pc' as string]: r.player.color }}>
+                  <td>
+                    <span className="sc-place">{['1st', '2nd', '3rd', '4th'][i]}</span>
+                  </td>
+                  <td className="sc-who">
+                    <span className="sc-token">
+                      <TokenSprite token={r.player.token} />
+                    </span>
+                    {r.player.name}
+                    {r.player.bankrupt && <span className="sc-stamp">Bankrupt</span>}
+                  </td>
+                  <td className="num">{money(r.cash)}</td>
+                  <td className="num">{money(r.property)}</td>
+                  <td className="num total">{money(r.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         <details className="gameover-log">
           <summary>Game log ({state.log.length} entries)</summary>
           <ol className="history">
@@ -248,6 +277,7 @@ export function GameOver({ state, gameName, onUndo }: { state: GameState; gameNa
               Undo the last action…
             </button>
           )}
+        </div>
         </div>
       </div>
     </div>
