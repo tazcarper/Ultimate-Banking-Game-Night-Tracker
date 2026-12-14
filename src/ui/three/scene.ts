@@ -101,6 +101,8 @@ interface Trip {
   onDone?: () => void;
   landed: boolean;
   braked?: boolean;
+  braking?: boolean;
+  stopped?: boolean;
 }
 
 interface Tok {
@@ -787,21 +789,8 @@ export class BoardScene {
           if (info.token === 'car') {
             // Weight transfer: the nose lifts as it launches and dives under hard braking.
             pitch = accel * -11;
-            wheelSpin = u > 1 - CAR_BRAKE ? 0 : 40; // wheels lock when braking hard
+            wheelSpin = 40;
             height = Math.abs(Math.sin(s / 14)) * size * 0.04;
-            if (u > 1 - CAR_BRAKE && u < 1) {
-              if (trip.ticks >= 0 && !trip.braked) {
-                trip.braked = true;
-                this.onSound?.('screech');
-              }
-              this.skidFrom(t, size, 0.6);
-              t.trailClock += dt;
-              if (t.trailClock > 0.05) {
-                t.trailClock = 0;
-                for (const r of this.rearWheels(t))
-                  this.puff(r.x, 2, r.z, { n: 1, size: size * 0.14, life: 0.6, opacity: 0.55, color: '#d6d2cc', up: 4, spread: 4 });
-              }
-            } else t.rearPrev = null;
           } else if (info.token === 'ship') {
             pitch = -accel * 6 + Math.sin(idle * 1.3) * 2;
             bank = Math.sin(idle * 0.9) * 5;
@@ -957,10 +946,35 @@ export class BoardScene {
         const aLat = sp * (t.heading.v || 0) * D2R; // centripetal acceleration, px/s²
         const gl = aLong / size;
         const gt = aLat / size;
-        if (moving && info.token === 'car') {
-          pitch = Math.max(-12, Math.min(12, -gl * 0.12)); // squat under power, dive under braking
-          bank = Math.max(-10, Math.min(10, -gt * 0.05)); // body rolls out of the corner
-          if (Math.abs(gt) > 160) this.skidFrom(t, size, 0.35); // tyres let go on a hard corner
+        if (info.token === 'car' && el >= trip.pre) {
+          // Hard braking is one event: it starts when the wheels lock (skid marks, screech, nose
+          // dives) and ends at the full stop, when the weight rocks back onto the rear.
+          if (!trip.braking && u > 1 - CAR_BRAKE) {
+            trip.braking = true;
+            this.onSound?.('screech');
+          }
+          if (trip.braking && !trip.stopped && sp < size * 0.35) {
+            trip.stopped = true;
+            t.rearPrev = null;
+          }
+          if (trip.braking && !trip.stopped) {
+            pitch = 11;
+            wheelSpin = 0;
+            bank = Math.max(-6, Math.min(6, -gt * 0.03));
+            this.skidFrom(t, size, 0.6);
+            t.trailClock += dt;
+            if (t.trailClock > 0.05) {
+              t.trailClock = 0;
+              for (const r of this.rearWheels(t))
+                this.puff(r.x, 2, r.z, { n: 1, size: size * 0.14, life: 0.6, opacity: 0.55, color: '#d6d2cc', up: 4, spread: 4 });
+            }
+          } else if (!trip.braking && moving) {
+            pitch = Math.max(-12, Math.min(0, -gl * 0.12)); // squat under power
+            bank = Math.max(-10, Math.min(10, -gt * 0.05)); // body rolls out of the corner
+            if (Math.abs(gt) > 160)
+              this.skidFrom(t, size, 0.35); // tyres let go on a hard corner
+            else t.rearPrev = null;
+          } else wheelSpin = 0;
         } else if (moving && info.token === 'ship') {
           pitch = Math.max(-7, Math.min(7, -gl * 0.06)) + Math.sin(idle * 1.3) * 2;
           bank = Math.max(-10, Math.min(10, -gt * 0.045)) + Math.sin(idle * 0.9) * 3;
