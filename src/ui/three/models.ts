@@ -254,7 +254,7 @@ export function jailModel() {
   for (const x of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) grate.add(mesh(new THREE.SphereGeometry(0.045, 10, 8), iron, x, 0.02, z));
   g.add(grate);
 
-  // Padlock hangs on the bottom edge of the grate (front, as seen on screen).
+  // Padlock in the middle of the grate, shackle pointing up the screen.
   const lock = new THREE.Group();
   const brass = mat('#e0a92a', { metalness: 0.8, roughness: 0.28 });
   lock.add(mesh(new RoundedBoxGeometry(0.26, 0.08, 0.22, 3, 0.03), brass, 0, 0, 0.08));
@@ -267,8 +267,7 @@ export function jailModel() {
   shackle.add(loop);
   shackle.position.set(0, 0.01, -0.03);
   lock.add(shackle);
-  lock.position.set(0.52, 0.06, 0);
-  lock.rotation.y = Math.PI / 2;
+  lock.position.set(0, 0.06, -0.1);
   lock.scale.setScalar(1.5);
   g.add(lock);
   g.userData = { grate, lock, shackle };

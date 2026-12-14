@@ -83,6 +83,8 @@ const ROLL = 700;
 const BURNOUT = 600;
 /** Extra time the jet spends on its take-off run and climb-out. */
 const TAKEOFF = 600;
+/** The padlock sits in the middle of the Jail square (offset so lock + shackle are centred). */
+const LOCK_Z = -0.1;
 const JAIL_DRIVE = 950;
 /** Unwrap `to` so that it is the closest angle (deg) to `from`. */
 const near = (from: number, to: number) => from + ((((to - from) % 360) + 540) % 360) - 180;
@@ -458,8 +460,8 @@ export class BoardScene {
       grate.position.y = REST;
       grate.rotation.set(0, 0, 0);
       lock.visible = true;
-      lock.position.set(0.52, REST + 0.06, 0);
-      lock.rotation.set(0, Math.PI / 2, 0);
+      lock.position.set(0, REST + 0.06, LOCK_Z);
+      lock.rotation.set(0, 0, 0);
       lock.scale.setScalar(1.5);
       shackle.position.y = 0.01;
       shackle.rotation.y = 0;
@@ -487,7 +489,7 @@ export class BoardScene {
       // Padlock drops onto the front bar with its shackle open, then snaps shut.
       const lk = clamp01((el - 0.42) / 0.2);
       lock.visible = lk > 0;
-      lock.position.set(0.52, REST + 0.06 + (1 - lk * lk) * 1.2, 0);
+      lock.position.set(0, REST + 0.06 + (1 - lk * lk) * 1.2, LOCK_Z);
       lock.scale.setScalar(1.5);
       const shut = el > 0.78;
       shackle.position.y = shut ? 0.01 : 0.12;
@@ -498,22 +500,22 @@ export class BoardScene {
           this.puff(X + 0.55 * S, (REST + 0.1) * S, Z, { n: 5, ring: true, size: S * 0.05, spread: S * 0.4, up: 2, life: 0.35, color: '#ffe08a' });
         });
       const wob = shut ? Math.sin((el - 0.78) * 30) * Math.exp(-(el - 0.78) * 6) * 0.5 : 0;
-      lock.rotation.set(0, Math.PI / 2 + wob, 0);
+      lock.rotation.set(0, wob, 0);
       if (el > 1.3) rig.mode = 'locked';
       return;
     }
     // exit
     rig.g.visible = true;
     const shake = el < 0.3 ? Math.sin(el * 60) * 0.25 * (1 - el / 0.3) : 0;
-    lock.rotation.y = Math.PI / 2 + shake;
+    lock.rotation.y = shake;
     if (el > 0.3) {
       once('unlock', () => this.onSound?.('click'));
       shackle.position.y = 0.14;
       shackle.rotation.y = 1.1;
       const k = clamp01((el - 0.38) / 0.35);
       lock.position.y = REST + 0.06 + Math.sin(k * Math.PI) * 0.3 - k * k * 0.5;
-      lock.position.x = 0.52 + k * 0.35;
-      lock.rotation.z = -k * 2;
+      lock.position.z = LOCK_Z + k * 0.35;
+      lock.rotation.x = k * 2;
       lock.scale.setScalar(Math.max(0.001, 1.5 * (1 - k)));
     }
     if (rig.again) {

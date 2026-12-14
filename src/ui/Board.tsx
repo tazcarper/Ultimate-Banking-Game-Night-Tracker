@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { BOARD, COLOR_HEX, DEED_BY_ID, type Space } from '../data/game';
-import type { GameState } from '../engine/engine';
+import { rentFor, type GameState } from '../engine/engine';
 import { useBoardFx } from './BoardFx';
 import { TokenSprite, restFacing } from './TokenSprite';
 
@@ -92,19 +92,23 @@ export function Board({
             className={`cell prop ${owner ? 'owned' : ''} ${highlight?.has(deed.id) ? 'hl' : ''} ${flash?.has(deed.id) ? 'flash' : ''}`}
             style={{ ...style, ['--band' as string]: COLOR_HEX[deed.color], ['--owner' as string]: owner?.color ?? 'transparent' }}
             onClick={() => onSpace(i)}
-            aria-label={`${deed.name}${owner ? `, owned by ${owner.name}, rent level ${prop.level}` : `, unowned, ${deed.price}`}`}
+            aria-label={`${deed.name}${owner ? `, owned by ${owner.name}, ${prop.level} ${prop.level === 1 ? 'house' : 'houses'}, rent ${rentFor(state, deed.id)}` : `, unowned, ${deed.price}`}`}
           >
-            <span className="band" />
+            <span className="band">
+              {owner && (
+                <span className="cell-houses" aria-hidden title={`${prop.level} ${prop.level === 1 ? 'house' : 'houses'}`}>
+                  <svg viewBox="0 0 10 10">
+                    <path d="M5 1 L9.5 5 H8 V9 H2 V5 H0.5 Z" />
+                  </svg>
+                  {prop.level}
+                </span>
+              )}
+            </span>
             <span className="cell-num">{deed.id}</span>
             <span className="cell-name">{deed.short}</span>
             {owner ? (
-              <span className="cell-owner">
-                <span className="owner-token"><TokenSprite token={owner.token} facing={restFacing(i)} /></span>
-                <span className="pips" aria-hidden>
-                  {[1, 2, 3, 4, 5].map((l) => (
-                    <i key={l} className={l <= prop.level ? 'on' : ''} />
-                  ))}
-                </span>
+              <span className="cell-rent" title={`Rent M${rentFor(state, deed.id)}`}>
+                M{rentFor(state, deed.id)}
               </span>
             ) : (
               <span className="cell-price">M{deed.price}</span>

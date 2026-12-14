@@ -483,30 +483,40 @@ h3 {
   color: var(--gold);
   font-weight: 700;
 }
-.cell-owner {
-  display: flex;
-  flex-direction: column;
+.cell-houses {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  display: inline-flex;
   align-items: center;
-  gap: 1px;
+  gap: 0.15em;
+  padding: 0.05em 0.4em 0.05em 0.3em;
+  border-radius: 99px;
+  background: rgba(10, 10, 14, 0.82);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.9em;
+  line-height: 1.2;
+  box-shadow: 0 0 0 1.5px var(--owner);
+  white-space: nowrap;
+}
+.cell-houses svg {
+  width: 0.85em;
+  height: 0.85em;
+  fill: var(--owner);
 }
 .owner-token {
   font-size: 1.3em;
   line-height: 1;
 }
-.pips {
-  display: flex;
-  gap: 1px;
-}
-.pips i {
-  width: 0.55em;
-  height: 0.55em;
-  min-width: 3px;
-  min-height: 3px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.2);
-}
-.pips i.on {
-  background: var(--gold);
+.cell-rent {
+  padding: 0.05em 0.45em;
+  border-radius: 99px;
+  background: var(--owner);
+  color: #121014;
+  font-weight: 800;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
 }
 @container (max-width: 560px) {
   .cell-name,
@@ -519,7 +529,8 @@ h3 {
   .cell-num {
     font-size: 1.05em;
   }
-  .cell-price {
+  .cell-price,
+  .cell-rent {
     font-size: 0.85em;
   }
   .owner-token {
