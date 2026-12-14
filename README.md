@@ -48,8 +48,11 @@ The **MONOPOLY Ultimate Banking** board game comes with an electronic banking un
 ### 1. Set up the table
 
 1. Set up the board game as usual, but leave the banking unit in the box.
-2. Open the app, tap **2 to 4 tokens** in turn order and add names if you like.
-3. Tap **Start game**. Everyone gets **M1,500**.
+2. Open the app, give the game a name if you like (for example *Friday night*) and tap **Start**. Each game gets a random three-word code, like `squid-juggles-pancakes`, and its own address (`/game/squid-juggles-pancakes`), so several games can run at once. Tap **Share** to send the code or link; other players can tap **Join an existing game** and type it in.
+3. Tap **2 to 4 tokens** in turn order and add names if you like.
+4. Tap **Start game**. Everyone gets **M1,500**.
+
+Games save after every action. With cloud saves switched on (see *Deploying*), you can open the same game on another phone or tablet and it stays in step. Without them, games are kept on the device you're using.
 
 ### 2. On your turn
 
@@ -134,12 +137,25 @@ npm run build:single  # one self-contained HTML file → dist-single/index.html
 - **React 19 + TypeScript + Vite**, with no UI framework. The styling is hand-written CSS.
 - **`src/engine/engine.ts`** is a pure, UI-free rules engine. A game is stored as the player setup plus a list of actions, and the current state is a replay of that list. That's what makes unlimited undo and save/resume trivial.
 - **`src/data/game.ts`** holds the board layout (36 spaces), the 22 Title Deeds and the 23 Event cards for the 2015 US edition.
+- **`api/games/`** holds the cloud-save functions (Vercel Functions talking to Upstash's REST API). Each game is saved with a revision number, and a save based on an old revision is refused, so two devices can't overwrite each other.
+- **`src/ui/store.ts`** keeps each game on the device and in step with the cloud, checking for other devices' moves every few seconds.
 - **`src/ui/`** holds the screens: setup, board map, property and Event sheets, auction, debt, game over, and the effects layer (coins, sounds, confetti).
-- Player colours use the colour-blind-safe Okabe–Ito palette, and animations respect `prefers-reduced-motion`.
+- **`src/ui/three/`** is the 3D board layer (Three.js, lazy-loaded): animated tokens, quick-build houses, jail bars and particle effects. Browsers without WebGL fall back to 2D sprites.
+- Player colours use the colour-blind-safe Okabe–Ito palette. Animations always play, even with the OS reduce-motion setting on.
+
+### 🎬 Animation Lab
+
+There's a hidden test page for reviewing the token, house and jail animations. Go to `/lab` (or add `#lab` to the end of the app's address, for example `http://localhost:5173/#lab`). You can pick a token and a scenario, slow it down, pause it and loop it. It isn't linked from the app itself.
 
 ### 🚀 Deploying
 
-The repo is set up for **Vercel** (`vercel.json`). Import it at [vercel.com/new](https://vercel.com/new), and every push to `main` redeploys. Any static host works too: just serve `dist/`.
+The repo is set up for **Vercel** (`vercel.json`). Import it at [vercel.com/new](https://vercel.com/new), and every push to `main` redeploys.
+
+**Cloud saves (optional).** Games are stored in a free **Upstash Redis** database through two small functions in `api/games/`.
+1. In your Vercel project, open **Storage**, choose **Upstash → Redis** from the Marketplace, create a free database and connect it to the project. This adds the `KV_REST_API_URL` and `KV_REST_API_TOKEN` environment variables.
+2. Redeploy.
+
+Without those variables, or on any static host serving `dist/`, the app still works and keeps games on each device. Games can only be opened with their code: there is no list of games on the server, and the codes are random (about 3.4 million combinations). Games that haven't been played for 90 days are cleared out.
 
 ### 🤝 Contributing
 

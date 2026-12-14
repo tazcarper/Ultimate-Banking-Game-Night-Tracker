@@ -483,11 +483,14 @@ h3 {
   color: var(--gold);
   font-weight: 700;
 }
+.house-slot {
+  position: relative;
+  z-index: 3;
+  pointer-events: none;
+  font-size: clamp(6px, 1.45cqi, 12px);
+}
 .cell-houses {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  translate: -50% -50%;
   display: inline-flex;
   align-items: center;
   gap: 0.15em;
@@ -496,14 +499,33 @@ h3 {
   background: rgba(10, 10, 14, 0.82);
   color: #fff;
   font-weight: 800;
-  font-size: 0.9em;
+  font-size: 1em;
   line-height: 1.2;
-  box-shadow: 0 0 0 1.5px var(--owner);
   white-space: nowrap;
 }
+.side-0 .cell-houses {
+  bottom: calc(100% + 0.35em);
+  left: 50%;
+  translate: -50% 0;
+}
+.side-1 .cell-houses {
+  left: calc(100% + 0.35em);
+  top: 50%;
+  translate: 0 -50%;
+}
+.side-2 .cell-houses {
+  top: calc(100% + 0.35em);
+  left: 50%;
+  translate: -50% 0;
+}
+.side-3 .cell-houses {
+  right: calc(100% + 0.35em);
+  top: 50%;
+  translate: 0 -50%;
+}
 .cell-houses svg {
-  width: 0.85em;
-  height: 0.85em;
+  width: 1.2em;
+  height: 1.2em;
   fill: var(--owner);
 }
 .owner-token {
@@ -2115,7 +2137,154 @@ h3 {
   margin-top: 8px;
 }
 
-.setup-lab {
-  align-self: center;
-  margin-top: 4px;
+
+/* ---------- Games list, game names and save status ---------- */
+.small {
+  font-size: 0.85em;
+}
+.brand {
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+}
+.brand-name {
+  max-width: 40vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sync-dot {
+  font-size: 0.8em;
+  opacity: 0.85;
+  transition: opacity 0.3s;
+}
+.sync-dot.saving {
+  animation: sync-pulse 0.8s ease-in-out infinite alternate;
+}
+.sync-dot.offline {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+@keyframes sync-pulse {
+  to {
+    opacity: 0.3;
+  }
+}
+.setup-back {
+  align-self: flex-start;
+  margin-bottom: 8px;
+}
+.setup-hero:has(.setup-back) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.home-new {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.home-new label {
+  font-weight: 700;
+}
+.home-new-row {
+  display: flex;
+  gap: 8px;
+}
+.home-new input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+}
+.home-new input:focus {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+.home-new code {
+  color: var(--text);
+}
+.home-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.home-list h2 {
+  font-size: 1.1rem;
+}
+.home-game {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.home-game:hover {
+  background: var(--panel-2);
+}
+.home-game-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+.home-game-name {
+  font-weight: 800;
+  font-size: 1.1rem;
+}
+.home-game-players {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.home-chip {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--pc) 30%, transparent);
+  box-shadow: inset 0 0 0 2px var(--pc);
+  font-size: 20px;
+}
+.home-forms {
+  display: grid;
+  gap: 12px;
+}
+@media (min-width: 720px) {
+  .home.setup {
+    max-width: 860px;
+  }
+  .home-forms {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.home-error {
+  color: var(--bad);
+}
+.share-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.3rem;
+  font-weight: 800;
+  text-align: center;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px dashed var(--line);
+  word-break: break-all;
+  user-select: all;
 }
