@@ -27,7 +27,7 @@ function Tokens({ state, index, hidden }: { state: GameState; index: number; hid
   return (
     <span className="tokens">
       {here.map((p) => (
-        <span key={p.id} className={`tok ${p.inJail ? 'jailed' : ''}`} style={{ ['--pc' as string]: p.color }} title={p.inJail ? `${p.name} (in Jail)` : p.name}>
+        <span key={p.id} className={`tok ${p.inJail ? 'jailed' : ''} ${state.turn === p.id && !state.over ? 'current' : ''}`} style={{ ['--pc' as string]: p.color }} title={p.inJail ? `${p.name} (in Jail)` : p.name}>
           <TokenSprite token={p.token} facing={restFacing(index)} />
         </span>
       ))}
