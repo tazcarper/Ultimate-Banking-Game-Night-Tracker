@@ -58,7 +58,6 @@ interface Drop {
 }
 
 let seq = 0;
-const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * Board-level animations: tokens hopping space to space, houses dropping onto
@@ -79,7 +78,7 @@ export function useBoardFx(state: GameState, stamp: number) {
     prevPos.current = state.players.map((p) => p.position);
     const forward = stamp > prevStamp.current;
     prevStamp.current = stamp;
-    if (!forward || reduced()) return;
+    if (!forward) return;
 
     const newMoves: Move[] = [];
     state.players.forEach((p, i) => {
