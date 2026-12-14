@@ -5,6 +5,7 @@ import { replay, standings } from '../engine/engine';
 import { startNewGame } from './newGame';
 import { Local } from './local';
 import { navigate } from './router';
+import { play } from './sound';
 import { TokenSprite } from './TokenSprite';
 
 const ago = (t: number) => {
@@ -113,28 +114,52 @@ export function Home() {
   );
 
   return (
-    <div className="setup home">
-      <div className="setup-hero">
-        <div className="logo-badge">M</div>
-        <h1>Game Night Banker</h1>
-        <p>A fan-made banker for the Ultimate Banking board game.</p>
-      </div>
+    <div className="setup home retro">
+      <header className="hm-hero">
+        <div className="hm-tokens" aria-hidden>
+          {['car', 'ship', 'jet', 'helicopter'].map((t, i) => (
+            <span key={t} className="hm-token" style={{ ['--i' as string]: i }}>
+              <TokenSprite token={t} facing={[0, 180, -60, 120][i]} />
+            </span>
+          ))}
+        </div>
+        <span className="hm-kicker">★ Open for business ★</span>
+        <h1 className="hm-title">
+          <span>Game Night</span>
+          <span className="hm-title-big">Banker</span>
+        </h1>
+        <p className="hm-tag">The fan-made bank for the Ultimate Banking board game</p>
+      </header>
 
-      <div className="home-forms">
-        <form className="home-new" onSubmit={create}>
-          <label htmlFor="game-name">Start a new game</label>
-          <div className="home-new-row">
-            <input id="game-name" value={name} maxLength={60} placeholder="Name (optional)" onChange={(e) => setName(e.target.value)} autoComplete="off" />
-            <button className="btn primary" type="submit">
-              Start
-            </button>
+      <div className="hm-cards">
+        <form className="hm-card hm-start" onSubmit={create}>
+          <div className="hm-band">
+            <small>Title deed</small>
+            <b>New game</b>
           </div>
-          <p className="muted small">No name needed. You'll get a game code to share, like squid-juggles-pancakes.</p>
+          <div className="hm-body">
+            <label htmlFor="game-name">Name your game</label>
+            <input id="game-name" value={name} maxLength={60} placeholder="optional" onChange={(e) => setName(e.target.value)} autoComplete="off" />
+            <button className="hm-go" type="submit" onClick={() => play('kaching')}>
+              <svg className="hm-go-arrow" viewBox="0 0 64 32" aria-hidden>
+                <path d="M2 16 L22 2 V10 H62 V22 H22 V30 Z" />
+              </svg>
+              <span className="hm-go-text">
+                <small>Collect M1,500 as you</small>
+                <b>Pass GO!</b>
+              </span>
+            </button>
+            <p className="hm-fine">You'll get a code to share, like squid-juggles-pancakes.</p>
+          </div>
         </form>
 
-        <form className="home-new" onSubmit={join}>
-          <label htmlFor="game-code">Join an existing game</label>
-          <div className="home-new-row">
+        <form className="hm-card hm-join" onSubmit={join}>
+          <div className="hm-band">
+            <small>Got a code?</small>
+            <b>Join a game</b>
+          </div>
+          <div className="hm-body">
+            <label htmlFor="game-code">Game code or link</label>
             <input
               id="game-code"
               value={code}
@@ -147,11 +172,11 @@ export function Home() {
               autoCapitalize="none"
               spellCheck={false}
             />
-            <button className="btn secondary" type="submit" disabled={!normalizeCode(code) || joining}>
-              {joining ? 'Joining…' : 'Join'}
+            <button className="hm-join-btn" type="submit" disabled={!normalizeCode(code) || joining}>
+              {joining ? 'Joining…' : 'Take a seat →'}
             </button>
+            {joinError ? <p className="home-error small">{joinError}</p> : <p className="hm-fine">Type the code, or paste the link someone shared.</p>}
           </div>
-          {joinError ? <p className="home-error small">{joinError}</p> : <p className="muted small">Type the code, or paste the link someone shared.</p>}
         </form>
       </div>
 
