@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Cloud, slugify, type GameMeta } from './cloud';
+import { useEffect, useState } from 'react';
+import { Cloud, cloudState } from './cloud';
+import { newCode, normalizeCode } from './codes';
 import { Local } from './local';
 import { navigate } from './router';
 import { TokenSprite } from './TokenSprite';
@@ -14,48 +15,46 @@ const ago = (t: number) => {
 
 const suggestion = () => `${new Date().toLocaleDateString(undefined, { weekday: 'long' })} night`;
 
-/** The games list: every game on this device plus every game in the cloud, newest first. */
+/** Start a game, join one by its code, or pick up one this device has played. */
 export function Home() {
-  const [local, setLocal] = useState(() => Local.list());
-  const [cloud, setCloud] = useState<GameMeta[] | null | 'loading'>('loading');
+  const [games, setGames] = useState(() => Local.list());
   const [name, setName] = useState('');
+  const [code, setCode] = useState('');
+  const [joining, setJoining] = useState(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
 
   useEffect(() => {
     document.title = 'Game Night Banker';
-    let alive = true;
-    void Cloud.list().then((g) => alive && setCloud(g));
-    return () => {
-      alive = false;
-    };
   }, []);
-
-  const games = useMemo(() => {
-    const all = new Map<string, GameMeta & { where: 'device' | 'cloud' | 'both' }>();
-    for (const g of local) all.set(g.id, { ...g, where: 'device' });
-    for (const g of Array.isArray(cloud) ? cloud : []) {
-      const mine = all.get(g.id);
-      all.set(g.id, { ...(mine && mine.updatedAt > g.updatedAt ? mine : g), where: mine ? 'both' : 'cloud' });
-    }
-    return [...all.values()].sort((a, b) => b.updatedAt - a.updatedAt);
-  }, [local, cloud]);
-
-  const id = slugify(name || suggestion());
-  const exists = games.some((g) => g.id === id);
 
   const create = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!id) return;
-    const title = (name || suggestion()).trim().slice(0, 60);
-    if (!exists) Local.put(id, { name: title, setup: null, actions: [], rev: 1, updatedAt: Date.now(), syncedRev: 0 });
+    const id = newCode();
+    Local.put(id, { name: (name || suggestion()).trim().slice(0, 60), setup: null, actions: [], rev: 1, updatedAt: Date.now(), syncedRev: 0 });
     navigate(`/game/${id}`);
   };
 
-  const remove = async (gid: string) => {
+  const join = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const id = normalizeCode(code);
+    if (!id) return;
+    if (Local.get(id)) return navigate(`/game/${id}`);
+    setJoining(true);
+    setJoinError(null);
+    const found = await Cloud.get(id);
+    setJoining(false);
+    if (found) {
+      Local.put(id, { ...found, syncedRev: found.rev });
+      navigate(`/game/${id}`);
+    } else if (found === null) setJoinError(`No game found with the code “${id}”. Check the spelling and try again.`);
+    else if (cloudState() === 'off') setJoinError("Joining needs cloud saves, and they aren't switched on for this site yet.");
+    else setJoinError("Couldn't reach the server. Check your connection and try again.");
+  };
+
+  const remove = (gid: string) => {
     Local.remove(gid);
-    await Cloud.remove(gid);
-    setLocal(Local.list());
-    setCloud((c) => (Array.isArray(c) ? c.filter((g) => g.id !== gid) : c));
+    setGames(Local.list());
     setConfirm(null);
   };
 
@@ -64,40 +63,47 @@ export function Home() {
       <div className="setup-hero">
         <div className="logo-badge">M</div>
         <h1>Game Night Banker</h1>
-        <p>A fan-made banker for the Ultimate Banking board game. Start a game, or pick up one in progress.</p>
+        <p>A fan-made banker for the Ultimate Banking board game.</p>
       </div>
 
-      <form className="home-new" onSubmit={create}>
-        <label htmlFor="game-name">New game</label>
-        <div className="home-new-row">
-          <input
-            id="game-name"
-            value={name}
-            maxLength={60}
-            placeholder={suggestion()}
-            onChange={(e) => setName(e.target.value)}
-            autoComplete="off"
-          />
-          <button className="btn primary" type="submit" disabled={!id}>
-            {exists ? 'Open' : 'Start'}
-          </button>
-        </div>
-        <p className="muted small">
-          {id ? (
-            <>
-              Address: <code>/game/{id}</code>
-              {exists && ' (already exists, this will open it)'}
-            </>
-          ) : (
-            'Use some letters or numbers in the name.'
-          )}
-        </p>
-      </form>
+      <div className="home-forms">
+        <form className="home-new" onSubmit={create}>
+          <label htmlFor="game-name">Start a new game</label>
+          <div className="home-new-row">
+            <input id="game-name" value={name} maxLength={60} placeholder={suggestion()} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+            <button className="btn primary" type="submit">
+              Start
+            </button>
+          </div>
+          <p className="muted small">You'll get a game code to share, like squid-juggles-pancakes.</p>
+        </form>
+
+        <form className="home-new" onSubmit={join}>
+          <label htmlFor="game-code">Join an existing game</label>
+          <div className="home-new-row">
+            <input
+              id="game-code"
+              value={code}
+              placeholder="squid-juggles-pancakes"
+              onChange={(e) => {
+                setCode(e.target.value);
+                setJoinError(null);
+              }}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+            />
+            <button className="btn secondary" type="submit" disabled={!normalizeCode(code) || joining}>
+              {joining ? 'Joining…' : 'Join'}
+            </button>
+          </div>
+          {joinError ? <p className="home-error small">{joinError}</p> : <p className="muted small">Type the code, or paste the link someone shared.</p>}
+        </form>
+      </div>
 
       <section className="home-list">
-        <h2>Games</h2>
-        {games.length === 0 && cloud !== 'loading' && <p className="muted">No games yet. Start one above.</p>}
-        {cloud === 'loading' && games.length === 0 && <p className="muted">Loading…</p>}
+        <h2>Your games</h2>
+        {games.length === 0 && <p className="muted">Games you start or join on this device show up here.</p>}
         {games.map((g) => (
           <div key={g.id} className="home-game">
             <a
@@ -121,23 +127,20 @@ export function Home() {
                 )}
               </span>
               <span className="muted small">
-                {g.actions} {g.actions === 1 ? 'move' : 'moves'} · {ago(g.updatedAt)} · {g.where === 'device' ? '📱 this device' : '☁ cloud'}
+                <code>{g.id}</code> · {ago(g.updatedAt)}
               </span>
             </a>
             {confirm === g.id ? (
-              <button className="btn primary danger small" onClick={() => void remove(g.id)}>
-                Delete
+              <button className="btn primary danger small" onClick={() => remove(g.id)} title="Removes it from this device only">
+                Remove
               </button>
             ) : (
-              <button className="icon-btn" onClick={() => setConfirm(g.id)} aria-label={`Delete ${g.name}`} title="Delete">
+              <button className="icon-btn" onClick={() => setConfirm(g.id)} aria-label={`Remove ${g.name} from this device`} title="Remove from this device">
                 🗑
               </button>
             )}
           </div>
         ))}
-        {cloud === null && (
-          <p className="muted small">Cloud saves aren't available here, so games are only kept on this device.</p>
-        )}
       </section>
     </div>
   );

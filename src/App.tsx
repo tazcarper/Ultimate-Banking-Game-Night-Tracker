@@ -24,7 +24,7 @@ function GameApp({ id }: { id: string }) {
       document.title = 'Game Night Banker';
     };
   }, [g.name]);
-  if (!g.state) return <Setup name={g.name} onStart={g.start} onBack={() => navigate('/')} />;
+  if (!g.state) return <Setup id={id} name={g.name} onStart={g.start} onBack={() => navigate('/')} />;
   return (
     <Game
       state={g.state}
@@ -32,6 +32,7 @@ function GameApp({ id }: { id: string }) {
       dispatch={g.dispatch}
       undo={g.undo}
       reset={g.reset}
+      gameId={id}
       gameName={g.name}
       sync={g.sync}
       notice={g.notice}

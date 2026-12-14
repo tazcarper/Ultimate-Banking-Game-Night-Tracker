@@ -3,7 +3,8 @@
 // Talks to Upstash's REST API with fetch, so there are no extra dependencies.
 
 const MAX_BYTES = 600_000;
-const LIST_LIMIT = 50;
+/** Games not played for 90 days are cleared out. */
+const KEEP_SECONDS = 90 * 24 * 3600;
 export const ID_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 
 const env = () => ({
@@ -27,35 +28,21 @@ async function redis(path, body) {
   return res.json();
 }
 const cmd = async (...args) => (await redis('', args)).result;
-const pipeline = async (cmds) => (await redis('/pipeline', cmds)).map((r) => r.result);
 
-const k = (id) => ({ game: `game:${id}`, rev: `rev:${id}`, meta: `meta:${id}` });
+// Games are only ever looked up by their code; there is deliberately no way to list them.
+const k = (id) => ({ game: `game:${id}`, rev: `rev:${id}` });
 
 /** Write the game only if nobody else has saved since `baseRev` (0 = expect it not to exist). */
 const SAVE_IF = `
 local cur = redis.call('GET', KEYS[2])
 if cur and tonumber(cur) ~= tonumber(ARGV[2]) then return redis.call('GET', KEYS[1]) end
 if (not cur) and tonumber(ARGV[2]) ~= 0 then return redis.call('GET', KEYS[1]) or '' end
-redis.call('SET', KEYS[1], ARGV[1])
-redis.call('SET', KEYS[2], ARGV[3])
-redis.call('SET', KEYS[3], ARGV[4])
-redis.call('ZADD', KEYS[4], ARGV[5], ARGV[6])
+redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[4])
+redis.call('SET', KEYS[2], ARGV[3], 'EX', ARGV[4])
 return 'OK'`;
 
 export const json = (status, body) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
-
-/** A short summary used by the games list. */
-function metaOf(id, g) {
-  return {
-    id,
-    name: g.name,
-    updatedAt: g.updatedAt,
-    rev: g.rev,
-    actions: g.actions.length,
-    players: (g.setup ?? []).map((p) => ({ name: p.name, token: p.token, color: p.color })),
-  };
-}
 
 function validGame(g) {
   return (
@@ -70,13 +57,6 @@ function validGame(g) {
     Number.isInteger(g.baseRev) &&
     g.baseRev >= 0
   );
-}
-
-export async function listGames() {
-  const ids = await cmd('ZRANGE', 'games', '0', String(LIST_LIMIT - 1), 'REV');
-  if (!ids?.length) return [];
-  const metas = await cmd('MGET', ...ids.map((id) => k(id).meta));
-  return metas.filter(Boolean).map((m) => JSON.parse(m));
 }
 
 export async function getGame(id) {
@@ -94,17 +74,13 @@ export async function saveGame(id, body) {
   const out = await cmd(
     'EVAL',
     SAVE_IF,
-    '4',
+    '2',
     keys.game,
     keys.rev,
-    keys.meta,
-    'games',
     raw,
     String(baseRev),
     String(game.rev),
-    JSON.stringify(metaOf(id, game)),
-    String(game.updatedAt),
-    id,
+    String(KEEP_SECONDS),
   );
   if (out === 'OK') return { ok: true, game };
   return { ok: false, current: out ? JSON.parse(out) : null };
@@ -112,10 +88,7 @@ export async function saveGame(id, body) {
 
 export async function deleteGame(id) {
   const keys = k(id);
-  await pipeline([
-    ['DEL', keys.game, keys.rev, keys.meta],
-    ['ZREM', 'games', id],
-  ]);
+  await cmd('DEL', keys.game, keys.rev);
 }
 
 export async function readBody(request) {

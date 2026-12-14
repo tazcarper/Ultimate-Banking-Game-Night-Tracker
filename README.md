@@ -48,7 +48,7 @@ The **MONOPOLY Ultimate Banking** board game comes with an electronic banking un
 ### 1. Set up the table
 
 1. Set up the board game as usual, but leave the banking unit in the box.
-2. Open the app, give the game a name (for example *Friday night*) and tap **Start**. Each game gets its own address, like `/game/friday-night`, so several games can run at once.
+2. Open the app, give the game a name if you like (for example *Friday night*) and tap **Start**. Each game gets a random three-word code, like `squid-juggles-pancakes`, and its own address (`/game/squid-juggles-pancakes`), so several games can run at once. Tap **Share** to send the code or link; other players can tap **Join an existing game** and type it in.
 3. Tap **2 to 4 tokens** in turn order and add names if you like.
 4. Tap **Start game**. Everyone gets **M1,500**.
 
@@ -155,7 +155,7 @@ The repo is set up for **Vercel** (`vercel.json`). Import it at [vercel.com/new]
 1. In your Vercel project, open **Storage**, choose **Upstash → Redis** from the Marketplace, create a free database and connect it to the project. This adds the `KV_REST_API_URL` and `KV_REST_API_TOKEN` environment variables.
 2. Redeploy.
 
-Without those variables, or on any static host serving `dist/`, the app still works and keeps games on each device. Anyone with the site's address can open and change its games, so share it with people you play with.
+Without those variables, or on any static host serving `dist/`, the app still works and keeps games on each device. Games can only be opened with their code: there is no list of games on the server, and the codes are random (about 3.4 million combinations). Games that haven't been played for 90 days are cleared out.
 
 ### 🤝 Contributing
 

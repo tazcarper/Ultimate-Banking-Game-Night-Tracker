@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeUpstash } from './fakeUpstash.js';
 import * as item from '../api/games/[id].js';
-import * as list from '../api/games/index.js';
 
 const req = (path, method = 'GET', body) =>
   new Request('https://x.test' + path, { method, body: body ? JSON.stringify(body) : undefined });
@@ -16,7 +15,7 @@ describe('games API', () => {
   it('says when cloud saves are not set up', async () => {
     vi.stubEnv('KV_REST_API_URL', '');
     vi.stubEnv('KV_REST_API_TOKEN', '');
-    const r = await list.GET(req('/api/games'));
+    const r = await item.GET(req('/api/games/abc'));
     expect(r.status).toBe(503);
   });
 
@@ -27,14 +26,12 @@ describe('games API', () => {
       vi.stubGlobal('fetch', fakeUpstash().fetch);
     });
 
-    it('creates, reads, lists and deletes a game', async () => {
+    it('creates, reads and deletes a game', async () => {
       expect((await item.GET(req('/api/games/friday-night'))).status).toBe(404);
       const put = await item.PUT(req('/api/games/friday-night', 'PUT', game(1, 0)));
       expect(put.status).toBe(200);
       const got = await (await item.GET(req('/api/games/friday-night'))).json();
       expect(got.game).toMatchObject({ name: 'Friday night', rev: 1 });
-      const all = await (await list.GET(req('/api/games'))).json();
-      expect(all.games.map((g) => g.id)).toEqual(['friday-night']);
       expect((await item.DELETE(req('/api/games/friday-night', 'DELETE'))).status).toBe(200);
       expect((await item.GET(req('/api/games/friday-night'))).status).toBe(404);
     });

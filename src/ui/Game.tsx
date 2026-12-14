@@ -11,6 +11,7 @@ import { ActorPicker, PropertySheet } from './PropertySheet';
 import { Sheet, money, tokenIcon } from './common';
 import { play } from './sound';
 import { navigate } from './router';
+import { ShareSheet } from './Share';
 import { SyncDot } from './SyncDot';
 import type { SyncStatus } from './store';
 import { TokenSprite } from './TokenSprite';
@@ -24,7 +25,8 @@ type Ui =
   | { kind: 'player'; id: number }
   | { kind: 'auction'; deed: number }
   | { kind: 'history' }
-  | { kind: 'menu' };
+  | { kind: 'menu' }
+  | { kind: 'share' };
 
 type Corner = 'go' | 'jail' | 'goToJail' | 'freeParking';
 
@@ -40,6 +42,7 @@ export function Game({
   dispatch: rawDispatch,
   undo,
   reset,
+  gameId,
   gameName,
   sync,
   notice,
@@ -50,6 +53,7 @@ export function Game({
   dispatch: (a: Action) => string | null;
   undo: () => void;
   reset: () => void;
+  gameId: string;
   gameName: string;
   sync: SyncStatus;
   notice: string | null;
@@ -160,6 +164,11 @@ export function Game({
         </a>
         {state.onTheRun > 0 && <span className="pill warn">On the Run: {state.onTheRun} level-1 rent{state.onTheRun > 1 ? 's' : ''} left</span>}
         <div className="topbar-actions">
+          <button className="icon-btn share-btn" onClick={() => setUi({ kind: 'share' })} aria-label="Share this game" title="Share">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
+            </svg>
+          </button>
           <button className="icon-btn" onClick={doUndo} disabled={actionCount === 0} aria-label="Undo last action" title="Undo">
             ↶
           </button>
@@ -293,6 +302,7 @@ export function Game({
       )}
       {ui?.kind === 'auction' && <Auction state={state} deedId={ui.deed} dispatch={dispatch} onClose={close} />}
       {ui?.kind === 'history' && <HistorySheet state={state} onUndo={doUndo} onClose={close} />}
+      {ui?.kind === 'share' && <ShareSheet id={gameId} name={gameName} onClose={close} />}
       {ui?.kind === 'menu' && <MenuSheet onNewGame={newGame} onClose={close} sync={sync} />}
       {state.debt && <DebtSheet state={state} dispatch={dispatch} onUndo={doUndo} />}
 

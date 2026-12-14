@@ -3,9 +3,11 @@ import type { PlayerSetup } from '../engine/engine';
 import { PLAYER_COLORS, TOKENS } from './common';
 import { play } from './sound';
 import { START_CASH } from '../data/game';
+import { ShareSheet } from './Share';
 import { TokenSprite } from './TokenSprite';
 
-export function Setup({ name, onStart, onBack }: { name: string; onStart: (p: PlayerSetup[]) => void; onBack: () => void }) {
+export function Setup({ id, name, onStart, onBack }: { id: string; name: string; onStart: (p: PlayerSetup[]) => void; onBack: () => void }) {
+  const [sharing, setSharing] = useState(false);
   // Selected tokens in turn order.
   const [order, setOrder] = useState<string[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
@@ -34,6 +36,10 @@ export function Setup({ name, onStart, onBack }: { name: string; onStart: (p: Pl
         <div className="logo-badge">M</div>
         <h1>{name}</h1>
         <p>Pick 2 to 4 tokens in the order you'll play.</p>
+        <button className="btn ghost small setup-code" onClick={() => setSharing(true)}>
+          Game code: <code>{id}</code> · Share
+        </button>
+        {sharing && <ShareSheet id={id} name={name} onClose={() => setSharing(false)} />}
       </div>
       <div className="token-grid">
         {TOKENS.map((t, i) => {

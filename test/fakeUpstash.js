@@ -24,14 +24,12 @@ export function fakeUpstash() {
       case 'ZRANGE':
         return [...z.entries()].sort((x, y) => y[1] - x[1]).map((e) => e[0]).slice(Number(a[1]), Number(a[2]) + 1);
       case 'EVAL': {
-        const [, , k1, k2, k3, k4, raw, base, rev, meta, score, id] = a;
+        const [, , k1, k2, raw, base, rev] = a;
         const cur = kv.get(k2);
         if (cur !== undefined && Number(cur) !== Number(base)) return kv.get(k1) ?? null;
         if (cur === undefined && Number(base) !== 0) return kv.get(k1) ?? '';
         kv.set(k1, raw);
         kv.set(k2, rev);
-        kv.set(k3, meta);
-        if (k4 === 'games') z.set(id, Number(score));
         return 'OK';
       }
       default:

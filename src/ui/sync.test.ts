@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { slugify } from './cloud';
+import { newCode, normalizeCode, WORDS } from './codes';
 import type { LocalGame } from './local';
 import { parse } from './router';
 import { reconcile } from './sync';
@@ -17,10 +17,13 @@ describe('reconcile', () => {
 });
 
 describe('names and addresses', () => {
-  it('turns names into addresses', () => {
-    expect(slugify('Friday Night!')).toBe('friday-night');
-    expect(slugify('  Café   Crew  ')).toBe('cafe-crew');
-    expect(slugify('***')).toBe('');
+  it('makes three-word codes that are valid addresses', () => {
+    for (let i = 0; i < 50; i++) expect(newCode()).toMatch(/^[a-z]+-[a-z]+-[a-z]+$/);
+    expect(WORDS.who.length * WORDS.does.length * WORDS.what.length).toBeGreaterThan(3_000_000);
+  });
+  it('tidies typed or pasted codes', () => {
+    expect(normalizeCode('  Squid Juggles Pancakes ')).toBe('squid-juggles-pancakes');
+    expect(normalizeCode('https://example.com/game/squid-juggles-pancakes')).toBe('squid-juggles-pancakes');
   });
   it('parses routes', () => {
     expect(parse('/game/friday-night')).toEqual({ page: 'game', id: 'friday-night' });

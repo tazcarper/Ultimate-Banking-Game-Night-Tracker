@@ -46,11 +46,6 @@ const safe = async <T>(fn: () => Promise<T>, fallback: T): Promise<T> => {
 };
 
 export const Cloud = {
-  list: () => safe(async () => {
-    const r = await api('');
-    return r.status === 200 ? (r.body.games as GameMeta[]) : null;
-  }, null),
-
   /** The cloud copy, null if there is none, or undefined when the cloud can't be reached. */
   get: (id: string) => safe(async () => {
     if (cloud === 'off') return undefined;
@@ -76,15 +71,3 @@ export const Cloud = {
     if (cloud !== 'off') await api(`/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }, undefined),
 };
-
-/** "Friday Night!" → "friday-night". Matches the server's id rule. */
-export function slugify(name: string): string {
-  return name
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40)
-    .replace(/-+$/g, '');
-}
