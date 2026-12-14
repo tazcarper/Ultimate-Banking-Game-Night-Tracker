@@ -62,11 +62,23 @@ const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const smoother = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+/** Distance (0..1) along a trip that speeds up over `a`, cruises, then brakes over `b`. */
+function trapezoid(u: number, a: number, b: number) {
+  const vp = 1 / (1 - a / 2 - b / 2);
+  if (u < a) return (vp * u * u) / (2 * a);
+  if (u <= 1 - b) return vp * (a / 2 + (u - a));
+  const w = u - (1 - b);
+  return vp * (a / 2 + (1 - b - a) + w - (w * w) / (2 * b));
+}
 const D2R = Math.PI / 180;
 /** Jet's landing circle, and how long a car or boat takes to cross the board to Jail. */
 const CIRCLE = 1500;
+const CAR_ACC = 0.3;
+const CAR_BRAKE = 0.16;
 /** After touching down short of its space, the jet rolls to a stop on it. */
 const ROLL = 700;
+/** The car's burnout before it launches. */
+const BURNOUT = 600;
 const JAIL_DRIVE = 950;
 /** Unwrap `to` so that it is the closest angle (deg) to `from`. */
 const near = (from: number, to: number) => from + ((((to - from) % 360) + 540) % 360) - 180;
@@ -86,6 +98,7 @@ interface Trip {
   ticks: number; // spaces already passed (for step sounds)
   onDone?: () => void;
   landed: boolean;
+  braked?: boolean;
 }
 
 interface Tok {
@@ -106,6 +119,7 @@ interface Tok {
   phase: number;
   lastHeading: number;
   trailClock: number;
+  rearPrev: { x: number; z: number }[] | null;
 }
 
 interface Particle {
@@ -149,7 +163,7 @@ export class BoardScene {
   private last = performance.now();
   private now = 0;
   onStep: () => void = () => {};
-  onSound?: (s: 'honk' | 'horn' | 'clank' | 'click') => void;
+  onSound?: (s: 'honk' | 'horn' | 'clank' | 'click' | 'screech') => void;
   private jailRig: { g: THREE.Group; mode: 'enter' | 'locked' | 'exit' | 'gone'; start: number; again: boolean; marks: Set<string> } | null = null;
   /** Called every few frames to pick up layout changes the app didn't re-render for. */
   provider?: () => TokenInfo[];
@@ -285,6 +299,7 @@ export class BoardScene {
       phase: Math.random() * 10,
       lastHeading: info.facing,
       trailClock: 0,
+      rearPrev: null,
     };
   }
 
@@ -314,7 +329,7 @@ export class BoardScene {
   static tripMs(steps: number, fly: boolean, token: string) {
     const ground = token === 'car' || token === 'ship';
     if (fly) return ground ? 260 + JAIL_DRIVE + 320 : 1000;
-    return 260 + Math.min(1900, 380 + steps * 62) + (token === 'jet' ? CIRCLE + ROLL : 0) + 320;
+    return 260 + Math.min(1900, 380 + steps * 62) + (token === 'jet' ? CIRCLE + ROLL : 0) + (token === 'car' ? BURNOUT - 260 : 0) + 320;
   }
 
   /** Move a token along screen points (cell centres), ending in its resting slot. */
@@ -326,7 +341,9 @@ export class BoardScene {
     const total = BoardScene.tripMs(steps, fly, token);
     // The car and the boat stay on the board: to Jail they drive or sail straight across.
     if (fly && (token === 'car' || token === 'ship')) fly = false;
-    const pre = fly ? 220 : 260;
+    // End exactly on the token's resting slot, so it never slides or jumps after arriving.
+    pts = [...pts.slice(0, -1), { x: t.info.x, y: t.info.y }];
+    const pre = fly ? 220 : token === 'car' ? BURNOUT : 260;
     const post = fly ? 260 : 320;
     const circle = token === 'jet' && !fly ? CIRCLE : 0;
     const roll = circle ? ROLL : 0;
@@ -503,6 +520,60 @@ export class BoardScene {
     if (el > 0.95) rig.mode = 'gone';
   }
 
+  private skids: { mesh: THREE.Mesh; age: number }[] = [];
+
+  /** World positions of the car's two rear wheels. */
+  private rearWheels(t: Tok) {
+    const s = t.info.size * 0.95;
+    const h = t.heading.x * D2R;
+    const fx = Math.cos(h);
+    const fz = Math.sin(h);
+    const x = t.root.position.x - fx * s * 0.3;
+    const z = t.root.position.z - fz * s * 0.3;
+    return [-1, 1].map((side) => ({ x: x - fz * side * s * 0.25, z: z + fx * side * s * 0.25 }));
+  }
+
+  /** Lay rubber: dark strips on the board from where the rear wheels were to where they are. */
+  private skidFrom(t: Tok, size: number, opacity: number) {
+    const now = this.rearWheels(t);
+    const prev = t.rearPrev;
+    t.rearPrev = now;
+    if (!prev) return;
+    now.forEach((p, i) => {
+      const q = prev[i];
+      const len = Math.hypot(p.x - q.x, p.z - q.z);
+      if (len < 0.5) return;
+      const m = new THREE.Mesh(this.skidGeo, new THREE.MeshBasicMaterial({ color: '#0a0a0c', transparent: true, opacity, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2;
+      m.rotation.z = -Math.atan2(p.z - q.z, p.x - q.x);
+      m.position.set((p.x + q.x) / 2, 0.3, (p.z + q.z) / 2);
+      m.scale.set(len + size * 0.04, size * 0.09, 1);
+      m.userData.a0 = opacity;
+      this.scene.add(m);
+      this.skids.push({ mesh: m, age: 0 });
+    });
+    while (this.skids.length > 400) {
+      const old = this.skids.shift()!;
+      this.scene.remove(old.mesh);
+      (old.mesh.material as THREE.Material).dispose();
+    }
+  }
+  private skidGeo = new THREE.PlaneGeometry(1, 1);
+
+  private stepSkids(dt: number) {
+    this.skids = this.skids.filter((s) => {
+      s.age += dt;
+      const k = (s.age - 2.5) / 1.5; // hold, then fade out
+      if (k >= 1) {
+        this.scene.remove(s.mesh);
+        (s.mesh.material as THREE.Material).dispose();
+        return false;
+      }
+      if (k > 0) (s.mesh.material as THREE.MeshBasicMaterial).opacity = s.mesh.userData.a0 * (1 - k);
+      return true;
+    });
+  }
+
   // ---------------------------------------------------------------- particles
   puff(
     x: number,
@@ -577,6 +648,7 @@ export class BoardScene {
     this.stepBuilds(dt);
     this.stepJail();
     this.stepParticles(dt);
+    this.stepSkids(dt);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -639,7 +711,10 @@ export class BoardScene {
         const A = 0.25;
         const C = 1 / (1 - A / 2);
         const cruise = length - trip.cut;
-        const s = trip.circle ? (u < A ? ((u * u) / (2 * A)) * C : (u - A / 2) * C) * cruise : smoother(u) * length;
+        const isCar = info.token === 'car';
+        const s = trip.circle
+          ? (u < A ? ((u * u) / (2 * A)) * C : (u - A / 2) * C) * cruise
+          : (isCar ? trapezoid(u, CAR_ACC, CAR_BRAKE) : smoother(u)) * length;
         const p = dist(s);
         const flying = info.token === 'jet' || info.token === 'helicopter';
         if (el < trip.pre) {
@@ -648,11 +723,38 @@ export class BoardScene {
           targetX = this.wx(pts[0].x);
           targetZ = this.wz(pts[0].y);
           heading = near(t.heading.x, dist(1).dir);
-          if (info.token === 'car') pitch = -6 * a; // squat on the rear wheels
+          if (info.token === 'car') {
+            // Burnout: rear squats, wheels spin, the tail wiggles, smoke pours off the tyres.
+            pitch = -9 * Math.min(1, a * 3);
+            wheelSpin = 70;
+            heading += Math.sin(el * 0.045) * 6 * Math.min(1, a * 2);
+            t.sq.v += Math.sin(el * 0.2) * 0.4;
+            if (trip.ticks === 0) {
+              trip.ticks = -2;
+              this.onSound?.('screech');
+            }
+            t.trailClock += dt;
+            if (t.trailClock > 0.04) {
+              t.trailClock = 0;
+              for (const r of this.rearWheels(t)) {
+                this.puff(r.x, 3, r.z, {
+                  n: 1,
+                  size: size * 0.2,
+                  life: 0.9,
+                  opacity: 0.7,
+                  color: '#dcd8d2',
+                  vel: [(Math.random() - 0.5) * 14, 10, (Math.random() - 0.5) * 14],
+                  rise: 6,
+                  drag: 1.5,
+                });
+              }
+            }
+            this.skidFrom(t, size, 0.5);
+          }
           if (info.token === 'helicopter') rotor = lerp(rotor, 28, a);
           if (info.token === 'jet') height = size * 0.1 * a;
           t.sq.x = lerp(t.sq.x, 0.82, 0.25);
-          if (a > 0.6 && trip.ticks === 0) {
+          if (a > 0.6 && trip.ticks <= 0 && trip.ticks !== -1) {
             trip.ticks = -1;
             if (info.token === 'car')
               this.puff(this.wx(pts[0].x) - Math.cos(heading * D2R) * size * 0.5, 4, this.wz(pts[0].y) - Math.sin(heading * D2R) * size * 0.5, {
@@ -669,7 +771,7 @@ export class BoardScene {
           targetZ = this.wz(p.y);
           heading = near(t.heading.x, p.dir);
           const speed = 30 * u * (1 - u) * 4; // 0..30, peaks mid-trip
-          const accel = u < 0.5 ? 1 - u * 2 : -(u - 0.5) * 2; // + speeding up, - braking
+          const accel = isCar ? (u < CAR_ACC ? 1 - u / CAR_ACC : u > 1 - CAR_BRAKE ? -1.6 : 0) : u < 0.5 ? 1 - u * 2 : -(u - 0.5) * 2; // + speeding up, - braking
           // Step sound and a bump each time the token crosses into a new space.
           const crossed = Math.max(0, p.i - 1);
           if (crossed > trip.ticks) {
@@ -678,9 +780,23 @@ export class BoardScene {
             if (info.token === 'car') t.sq.v -= 1.8;
           }
           if (info.token === 'car') {
-            pitch = accel * -7; // weight transfer: nose up launching, dives braking
-            wheelSpin = speed;
-            height = Math.abs(Math.sin(s / 14)) * size * 0.05;
+            // Weight transfer: the nose lifts as it launches and dives under hard braking.
+            pitch = accel * -11;
+            wheelSpin = u > 1 - CAR_BRAKE ? 0 : 40; // wheels lock when braking hard
+            height = Math.abs(Math.sin(s / 14)) * size * 0.04;
+            if (u > 1 - CAR_BRAKE && u < 1) {
+              if (trip.ticks >= 0 && !trip.braked) {
+                trip.braked = true;
+                this.onSound?.('screech');
+              }
+              this.skidFrom(t, size, 0.6);
+              t.trailClock += dt;
+              if (t.trailClock > 0.05) {
+                t.trailClock = 0;
+                for (const r of this.rearWheels(t))
+                  this.puff(r.x, 2, r.z, { n: 1, size: size * 0.14, life: 0.6, opacity: 0.55, color: '#d6d2cc', up: 4, spread: 4 });
+              }
+            } else t.rearPrev = null;
           } else if (info.token === 'ship') {
             pitch = -accel * 6 + Math.sin(idle * 1.3) * 2;
             bank = Math.sin(idle * 0.9) * 5;
@@ -883,6 +999,9 @@ export class BoardScene {
     t.root.position.set(t.px.x, 0, t.pz.x);
     t.root.rotation.y = -t.heading.x * D2R;
     t.lift.position.y = height + hover + bob;
+    // Fliers grow as they climb towards the camera, and shrink back as they land.
+    const grow = airborne ? 1 + (Math.max(0, height + hover) / size) * 0.55 : 1;
+    t.model.scale.setScalar(size * 0.95 * grow);
     t.lift.rotation.z = -(t.pitch.x + shipPitch) * D2R; // positive pitch = nose down
     t.lift.rotation.x = (t.bank.x + shipRock) * D2R;
     const idling = info.token === 'car' && info.current && !trip ? Math.sin(this.now * 0.09) * 0.012 : 0;
