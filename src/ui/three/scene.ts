@@ -64,7 +64,9 @@ const smoother = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const D2R = Math.PI / 180;
 /** Jet's landing circle, and how long a car or boat takes to cross the board to Jail. */
-const CIRCLE = 1100;
+const CIRCLE = 1500;
+/** After touching down short of its space, the jet rolls to a stop on it. */
+const ROLL = 700;
 const JAIL_DRIVE = 950;
 /** Unwrap `to` so that it is the closest angle (deg) to `from`. */
 const near = (from: number, to: number) => from + ((((to - from) % 360) + 540) % 360) - 180;
@@ -75,6 +77,8 @@ interface Trip {
   length: number;
   fly: boolean;
   circle: number; // jet: time spent circling the destination before landing
+  roll: number; // jet: rollout time after touchdown
+  cut: number; // jet: distance short of the space where it touches down
   start: number;
   dur: number;
   pre: number; // anticipation before leaving
@@ -289,7 +293,7 @@ export class BoardScene {
   static tripMs(steps: number, fly: boolean, token: string) {
     const ground = token === 'car' || token === 'ship';
     if (fly) return ground ? 260 + JAIL_DRIVE + 320 : 1000;
-    return 260 + Math.min(1900, 380 + steps * 62) + (token === 'jet' ? CIRCLE : 0) + 320;
+    return 260 + Math.min(1900, 380 + steps * 62) + (token === 'jet' ? CIRCLE + ROLL : 0) + 320;
   }
 
   /** Move a token along screen points (cell centres), ending in its resting slot. */
@@ -304,16 +308,20 @@ export class BoardScene {
     const pre = fly ? 220 : 260;
     const post = fly ? 260 : 320;
     const circle = token === 'jet' && !fly ? CIRCLE : 0;
+    const roll = circle ? ROLL : 0;
     const cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+    const cut = circle ? Math.min(t.info.size * 1.6, cum[cum.length - 1] * 0.45) : 0;
     t.trip = {
       pts,
       cum,
       length: cum[cum.length - 1],
       fly,
       circle,
+      roll,
+      cut,
       start: this.now,
-      dur: total - pre - post - circle,
+      dur: total - pre - post - circle - roll,
       pre,
       post,
       ticks: 0,
@@ -607,7 +615,8 @@ export class BoardScene {
         // Jet: accelerate then hold speed into the landing circle. Others ease in and out.
         const A = 0.25;
         const C = 1 / (1 - A / 2);
-        const s = (trip.circle ? (u < A ? ((u * u) / (2 * A)) * C : (u - A / 2) * C) : smoother(u)) * length;
+        const cruise = length - trip.cut;
+        const s = trip.circle ? (u < A ? ((u * u) / (2 * A)) * C : (u - A / 2) * C) * cruise : smoother(u) * length;
         const p = dist(s);
         const flying = info.token === 'jet' || info.token === 'helicopter';
         if (el < trip.pre) {
@@ -719,24 +728,26 @@ export class BoardScene {
           bank += Math.max(-1, Math.min(1, turnRate)) * (info.token === 'jet' ? 70 : info.token === 'helicopter' ? 30 : info.token === 'car' ? -14 : -10);
           const after = el - trip.pre - trip.dur;
           if (u >= 1 && after < trip.circle) {
-            // Jet: one banking circle around the space, descending, then touch down.
+            // Jet: a full banking circle that starts and ends short of the space, descending
+            // smoothly the whole way round so it meets the runway level.
             const k = after / trip.circle;
-            const arrive = dist(length).dir * D2R;
-            const v = (length * C) / trip.dur; // px per ms at cruise
-            const r = Math.min(size * 1.7, Math.max(size * 0.9, (v * trip.circle) / (2 * Math.PI)));
-            const dest = { x: this.wx(lastPt.x), z: this.wz(lastPt.y) };
-            const cands = [1, -1].map((side) => ({ side, cx: dest.x - Math.sin(arrive) * side * r, cz: dest.z + Math.cos(arrive) * side * r }));
+            const P = dist(cruise);
+            const arrive = P.dir * D2R;
+            const v = (cruise * C) / trip.dur; // px per ms at cruise
+            const r = Math.min(size * 1.8, Math.max(size * 1.0, (v * trip.circle) / (2 * Math.PI)));
+            const start = { x: this.wx(P.x), z: this.wz(P.y) };
+            const cands = [1, -1].map((side) => ({ side, cx: start.x - Math.sin(arrive) * side * r, cz: start.z + Math.cos(arrive) * side * r }));
             const pick = cands.sort((a, b) => Math.hypot(a.cx, a.cz) - Math.hypot(b.cx, b.cz))[0]; // circle over the board, not off it
-            const phi0 = Math.atan2(dest.z - pick.cz, dest.x - pick.cx);
+            const phi0 = Math.atan2(start.z - pick.cz, start.x - pick.cx);
             const phi = phi0 + pick.side * 2 * Math.PI * k;
             targetX = pick.cx + Math.cos(phi) * r;
             targetZ = pick.cz + Math.sin(phi) * r;
             heading = near(t.heading.x, phi / D2R + pick.side * 90);
             const alt = size * 1.15;
-            height = alt * (1 - smooth(clamp01((k - 0.35) / 0.65)));
-            pitch = k > 0.8 ? -9 * ((k - 0.8) / 0.2) : 0; // flare before touchdown
+            height = alt * (0.5 + 0.5 * Math.cos(Math.PI * k));
+            pitch = k > 0.7 ? -5 * ((k - 0.7) / 0.3) : 0; // nose up to flare
             t.trailClock += dt;
-            if (t.trailClock > 0.035 && height > size * 0.35) {
+            if (t.trailClock > 0.035 && height > size * 0.3) {
               t.trailClock = 0;
               const back = (heading + 180) * D2R;
               this.puff(targetX + Math.cos(back) * size * 0.45, height + size * 0.25, targetZ + Math.sin(back) * size * 0.45, {
@@ -749,9 +760,33 @@ export class BoardScene {
                 color: '#ffffff',
               });
             }
+          } else if (u >= 1 && after < trip.circle + trip.roll) {
+            // Touchdown and rollout: brakes on, slowing to a stop right on the space.
+            const k = (after - trip.circle) / trip.roll;
+            if (!trip.landed) {
+              trip.landed = true;
+              t.sq.v -= 2.5;
+              const h = t.heading.x * D2R;
+              for (const side of [-1, 1])
+                this.puff(t.root.position.x - Math.sin(h) * side * size * 0.2, 2, t.root.position.z + Math.cos(h) * side * size * 0.2, {
+                  n: 2,
+                  size: size * 0.16,
+                  spread: 6,
+                  up: 3,
+                  life: 0.6,
+                  opacity: 0.75,
+                  color: '#d9d6d0',
+                });
+              this.onStep();
+            }
+            const p2 = dist(cruise + trip.cut * (1 - (1 - k) ** 2));
+            targetX = this.wx(p2.x);
+            targetZ = this.wz(p2.y);
+            heading = near(t.heading.x, p2.dir);
+            pitch = -3 * (1 - k) + 2 * Math.sin(k * Math.PI); // nose settles down as it brakes
           } else if (u >= 1) {
             // Settle into the resting slot.
-            const k = clamp01((after - trip.circle) / trip.post);
+            const k = clamp01((after - trip.circle - trip.roll) / trip.post);
             targetX = lerp(this.wx(lastPt.x), this.wx(info.x), smooth(k));
             targetZ = lerp(this.wz(lastPt.y), this.wz(info.y), smooth(k));
             heading = near(t.heading.x, info.facing);
@@ -761,7 +796,7 @@ export class BoardScene {
         t.px.x = targetX;
         t.pz.x = targetZ;
       }
-      if (el >= trip.pre + trip.dur + trip.circle + trip.post) {
+      if (el >= trip.pre + trip.dur + trip.circle + trip.roll + trip.post) {
         t.trip = null;
         trip.onDone?.();
       }
