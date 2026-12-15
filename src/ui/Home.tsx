@@ -137,17 +137,17 @@ export function Home() {
             <b>New game</b>
           </div>
           <div className="hm-body">
-            <p className="hm-lead">Pick your tokens, then share the game code so everyone can follow along.</p>
+            <p className="hm-lead">Pick your tokens, then share the code so everyone can follow along.</p>
             <button className="hm-go" type="submit" onClick={() => play('kaching')}>
               <span className="hm-go-text">
                 <b>Start game</b>
-                <small>Everyone begins with M1,500</small>
+                <small>Starts at M1,500</small>
               </span>
               <svg className="hm-go-arrow" viewBox="0 0 64 32" aria-hidden>
                 <path d="M2 16 L22 2 V10 H62 V22 H22 V30 Z" />
               </svg>
             </button>
-            <p className="hm-fine">You can name the game later from its menu.</p>
+            <p className="hm-fine">Name it later from the menu.</p>
           </div>
         </form>
 
@@ -173,7 +173,7 @@ export function Home() {
             <button className="hm-join-btn" type="submit" disabled={!normalizeCode(code) || joining}>
               {joining ? 'Finding game…' : 'Join game →'}
             </button>
-            {joinError ? <p className="home-error small">{joinError}</p> : <p className="hm-fine">Ask the host for their three-word code, or paste their link.</p>}
+            {joinError ? <p className="home-error small">{joinError}</p> : <p className="hm-fine">Ask the host for their code, or paste their link.</p>}
           </div>
         </form>
       </div>
