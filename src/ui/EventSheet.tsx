@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { COLOR_HEX, DEED_BY_ID, DEEDS, EVENT_CARDS, type EventCard, type EventEffect } from '../data/game';
 import { apply, GameError, ownedBy, type Action, type GameState } from '../engine/engine';
 import { ActorPicker } from './PropertySheet';
-import { PlayerChip, Sheet } from './common';
+import { HouseIcon, PlayerChip, Sheet } from './common';
 import { TokenSprite } from './TokenSprite';
 
 export const EFFECT_ICON: Record<EventEffect, string> = {
@@ -42,16 +42,26 @@ const NEED: Record<EventEffect, Need> = {
   highwayTax: 'none',
 };
 
-function DeedChips({ deeds, value, onPick }: { deeds: number[]; value?: number; onPick: (d: number) => void }) {
+function DeedChips({ state, deeds, value, onPick }: { state: GameState; deeds: number[]; value?: number; onPick: (d: number) => void }) {
   if (!deeds.length) return <p className="muted">No properties to pick.</p>;
   return (
     <div className="deed-chips">
       {deeds.map((id) => {
         const d = DEED_BY_ID[id];
+        const { level, owner } = state.props[id];
         return (
           <button key={id} className={`deed-chip ${value === id ? 'selected' : ''}`} style={{ ['--band' as string]: COLOR_HEX[d.color] }} onClick={() => onPick(id)}>
             <span className="deed-chip-num">{id}</span>
             {d.name}
+            <span
+              className="deed-chip-houses"
+              style={{ ['--owner' as string]: owner !== null ? state.players[owner].color : undefined }}
+              role="img"
+              aria-label={`${level} ${level === 1 ? 'house' : 'houses'}`}
+            >
+              <HouseIcon />
+              {level}
+            </span>
           </button>
         );
       })}
@@ -180,19 +190,19 @@ export function EventSheet({
       {need === 'swap' && other !== undefined && (
         <div className="actor">
           <span className="actor-label">Their property</span>
-          <DeedChips deeds={ownedBy(state, other)} value={otherDeed} onPick={setOtherDeed} />
+          <DeedChips state={state} deeds={ownedBy(state, other)} value={otherDeed} onPick={setOtherDeed} />
         </div>
       )}
       {(need === 'own' || need === 'swap') && (
         <div className="actor">
           <span className="actor-label">{need === 'swap' ? 'Your property' : 'Pick one of your properties'}</span>
-          <DeedChips deeds={mine} value={deed} onPick={setDeed} />
+          <DeedChips state={state} deeds={mine} value={deed} onPick={setDeed} />
         </div>
       )}
       {need === 'any' && (
         <div className="actor">
           <span className="actor-label">Pick any owned property</span>
-          <DeedChips deeds={allOwned} value={deed} onPick={setDeed} />
+          <DeedChips state={state} deeds={allOwned} value={deed} onPick={setDeed} />
         </div>
       )}
 

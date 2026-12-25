@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { BOARD, COLOR_HEX, DEED_BY_ID, type Space } from '../data/game';
 import { rentFor, type GameState } from '../engine/engine';
 import { useBoardFx } from './BoardFx';
+import { HouseIcon } from './common';
 import { TokenSprite, restFacing } from './TokenSprite';
 
 /** Grid position of each of the 36 spaces on a 10×10 ring (GO bottom-right, clockwise). */
@@ -118,9 +119,7 @@ export function Board({
         return (
           <div key={`h${i}`} className={`house-slot side-${Math.floor(i / 9)}`} style={{ gridRow: row, gridColumn: col, ['--owner' as string]: owner.color }} aria-hidden>
             <span className="cell-houses" data-houses={i}>
-              <svg viewBox="0 0 10 10">
-                <path d="M5 1 L9.5 5 H8 V9 H2 V5 H0.5 Z" />
-              </svg>
+              <HouseIcon />
               {prop.level}
             </span>
           </div>

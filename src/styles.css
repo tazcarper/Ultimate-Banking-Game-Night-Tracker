@@ -1031,6 +1031,22 @@ h3 {
   font-weight: 800;
   font-size: 0.78rem;
 }
+.deed-chip-houses {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  padding: 2px 8px 2px 6px;
+  border-radius: 99px;
+  background: rgba(10, 10, 14, 0.82);
+  color: #fff;
+  font-weight: 800;
+}
+.deed-chip-houses svg {
+  width: 1.15em;
+  height: 1.15em;
+  fill: var(--owner);
+}
 .actions {
   display: flex;
   flex-direction: column;
