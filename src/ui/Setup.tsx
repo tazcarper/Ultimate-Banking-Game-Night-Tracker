@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { PlayerSetup } from '../engine/engine';
-import { PLAYER_COLORS, TOKENS } from './common';
+import { TOKENS } from './common';
 import { play } from './sound';
 import { START_CASH } from '../data/game';
 import { ShareSheet } from './Share';
@@ -20,9 +20,9 @@ export function Setup({ id, name, onStart, onBack }: { id: string; name: string;
   const start = () => {
     play('kaching');
     onStart(
-      order.map((id, i) => {
+      order.map((id) => {
         const t = TOKENS.find((x) => x.id === id)!;
-        return { token: id, name: names[id]?.trim() || t.name, color: PLAYER_COLORS[TOKENS.indexOf(t)] ?? PLAYER_COLORS[i] };
+        return { token: id, name: names[id]?.trim() || t.name, color: t.color };
       }),
     );
   };
@@ -42,11 +42,11 @@ export function Setup({ id, name, onStart, onBack }: { id: string; name: string;
         {sharing && <ShareSheet id={id} name={name} onClose={() => setSharing(false)} />}
       </div>
       <div className="token-grid">
-        {TOKENS.map((t, i) => {
+        {TOKENS.map((t) => {
           const pos = order.indexOf(t.id);
           const on = pos >= 0;
           return (
-            <div key={t.id} className={`token-card ${on ? 'on' : ''}`} style={{ ['--pc' as string]: PLAYER_COLORS[i] }}>
+            <div key={t.id} className={`token-card ${on ? 'on' : ''}`} style={{ ['--pc' as string]: t.color }}>
               <button className="token-pick" onClick={() => toggle(t.id)} aria-pressed={on}>
                 <span className="token-icon" key={on ? 'on' : 'off'}>
                   <TokenSprite token={t.id} />

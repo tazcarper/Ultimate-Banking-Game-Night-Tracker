@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apply, GameError, replay, type Action, type GameState, type PlayerSetup } from '../engine/engine';
 import { Cloud, cloudState } from './cloud';
+import { tokenColor } from './common';
 import { Local, type LocalGame } from './local';
 import { adopted, reconcile } from './sync';
 
@@ -106,7 +107,10 @@ export function useGame(id: string) {
   const state: GameState | null = useMemo(() => {
     if (!game.setup) return null;
     try {
-      return replay(game.setup, game.actions);
+      return replay(
+        game.setup.map((p) => ({ ...p, color: tokenColor(p.token) })),
+        game.actions,
+      );
     } catch {
       return null;
     }

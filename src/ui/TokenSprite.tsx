@@ -23,7 +23,7 @@ const SPRITES: Record<string, ReactElement> = {
   ),
   ship: (
     <>
-      <path d="M-20 -9 L7 -9 Q19 -9 23 0 Q19 9 7 9 L-20 9 Q-22.5 0 -20 -9 Z" fill="#1f4e8c" stroke={OUT} strokeWidth="2" strokeLinejoin="round" />
+      <path d="M-20 -9 L7 -9 Q19 -9 23 0 Q19 9 7 9 L-20 9 Q-22.5 0 -20 -9 Z" fill="#2368c4" stroke={OUT} strokeWidth="2" strokeLinejoin="round" />
       <path d="M-17.5 -6 L7 -6 Q15 -6 18.5 0 Q15 6 7 6 L-17.5 6 Z" fill="#e9e4d8" />
       <rect x="-13" y="-4.8" width="18" height="9.6" rx="2" fill="#fff" stroke="#5b6475" strokeWidth="1" />
       <rect x="3" y="-4" width="2" height="8" fill="#7fb6e8" />
@@ -53,9 +53,9 @@ const SPRITES: Record<string, ReactElement> = {
   helicopter: (
     <>
       <path d="M-5 -10.5 L13 -10.5 M-5 10.5 L13 10.5" stroke="#333" strokeWidth="2" strokeLinecap="round" />
-      <rect x="-23" y="-2" width="20" height="4" rx="2" fill="#e0a800" stroke={OUT} strokeWidth="1.5" />
+      <rect x="-23" y="-2" width="20" height="4" rx="2" fill="#1f8f43" stroke={OUT} strokeWidth="1.5" />
       <path d="M-21 -7 L-21 7" stroke="#333" strokeWidth="2.2" strokeLinecap="round" />
-      <ellipse cx="3" cy="0" rx="13" ry="9" fill="#f2c21b" stroke={OUT} strokeWidth="2" />
+      <ellipse cx="3" cy="0" rx="13" ry="9" fill="#2fb257" stroke={OUT} strokeWidth="2" />
       <path d="M8 -6.5 Q17 -5.5 17 0 Q17 5.5 8 6.5 Q11 0 8 -6.5 Z" fill="#9fd3ff" stroke={OUT} strokeWidth="1.2" strokeLinejoin="round" />
       <g transform="translate(2 0)">
         <g className="rotor">
