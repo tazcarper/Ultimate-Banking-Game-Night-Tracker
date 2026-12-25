@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BOARD, FREE_PARKING_SPACE, GO_SALARY, JAIL_FEE, JAIL_SPACE, LOCATION_FEE } from '../data/game';
 import { can, type Action, type GameState } from '../engine/engine';
 import { Auction } from './Auction';
@@ -146,6 +146,34 @@ export function Game({
     setUi(null);
   };
 
+  // Space ends the turn, but only on the bare board: not with a sheet open or a move half done.
+  const spaceEndsTurn = !ui && !pick && !state.debt && !state.over;
+  const spaceHeld = useRef(false);
+  useEffect(() => {
+    const onDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      // Still held from ending the turn: don't end the next one, or press a focused button.
+      if (e.repeat && spaceHeld.current) return e.preventDefault();
+      if (!spaceEndsTurn || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')) return;
+      e.preventDefault();
+      spaceHeld.current = true;
+      dispatch({ type: 'endTurn' });
+    };
+    // Browsers press a focused button when Space is released, so the last button tapped would fire too.
+    const onUp = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || !spaceHeld.current) return;
+      e.preventDefault();
+      spaceHeld.current = false;
+    };
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    return () => {
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+    };
+  }, [spaceEndsTurn, dispatch]);
+
   if (state.over) return <GameOver state={state} gameName={gameName} onUndo={doUndo} />;
 
   return (
@@ -247,7 +275,7 @@ export function Game({
                 <span>Go to Jail</span>
               </button>
             )}
-            <button className="dock-btn primary" onClick={() => dispatch({ type: 'endTurn' })}>
+            <button className="dock-btn primary" onClick={() => dispatch({ type: 'endTurn' })} title="End turn (Space)" aria-keyshortcuts="Space">
               <b>▶</b>
               <span>End turn</span>
             </button>

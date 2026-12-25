@@ -70,7 +70,7 @@ Roll, move your token on the real board, then tell the app where you landed:
 | ⛓ **Go to Jail** | the Go to Jail corner | Sends you to Jail. No GO salary |
 | 🅿️ **Free Parking** | the Free Parking corner | Relax, nothing happens |
 
-When you're done, tap **▶ End turn** and the next player lights up.
+When you're done, tap **▶ End turn** (or press the **spacebar** on a keyboard) and the next player lights up.
 
 > [!TIP]
 > The paying player defaults to **whoever's turn it is**. Need someone else? Tap their name in the "Who landed here?" row first.
