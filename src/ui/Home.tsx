@@ -4,6 +4,7 @@ import { normalizeCode } from './codes';
 import { replay, standings } from '../engine/engine';
 import { startNewGame } from './newGame';
 import { Local } from './local';
+import logo from './logo.svg';
 import { navigate } from './router';
 import { play } from './sound';
 import { TokenSprite } from './TokenSprite';
@@ -115,17 +116,8 @@ export function Home() {
   return (
     <div className="setup home retro">
       <header className="hm-hero">
-        <div className="hm-tokens" aria-hidden>
-          {['car', 'ship', 'jet', 'helicopter'].map((t, i) => (
-            <span key={t} className="hm-token" style={{ ['--i' as string]: i }}>
-              <TokenSprite token={t} facing={[0, 180, -60, 120][i]} />
-            </span>
-          ))}
-        </div>
-        <span className="hm-kicker">★ Open for business ★</span>
         <h1 className="hm-title">
-          <span>Game Night</span>
-          <span className="hm-title-big">Banker</span>
+          <img className="hm-logo" src={logo} alt="Game Night Banker" width="800" height="614" />
         </h1>
         <p className="hm-tag">The fan-made bank for the Ultimate Banking board game</p>
       </header>
