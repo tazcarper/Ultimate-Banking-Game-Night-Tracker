@@ -92,6 +92,15 @@ export function Sheet({
   );
 }
 
+/** The little house used wherever a property's house count (its rent level) is shown. */
+export function HouseIcon() {
+  return (
+    <svg viewBox="0 0 10 10" aria-hidden>
+      <path d="M5 1 L9.5 5 H8 V9 H2 V5 H0.5 Z" />
+    </svg>
+  );
+}
+
 export function PlayerChip({
   icon,
   name,
