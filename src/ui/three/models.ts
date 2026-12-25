@@ -62,7 +62,7 @@ function ship() {
   const hull = new THREE.ExtrudeGeometry(hullShape, { depth: 0.2, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2 });
   hull.rotateX(Math.PI / 2); // shape XY → ground XZ, extruded downwards
   hull.translate(0, 0.25, 0);
-  g.add(mesh(hull, mat('#1f4e8c')));
+  g.add(mesh(hull, mat('#2368c4')));
   const deck = hull.clone();
   deck.scale(0.92, 0.1, 0.85);
   deck.translate(0, 0.25, 0);
@@ -134,8 +134,8 @@ function jet() {
 
 function helicopter() {
   const g = new THREE.Group();
-  const yellow = mat('#f4c21b');
-  const body = mesh(new THREE.SphereGeometry(0.24, 18, 14), yellow, 0.06, 0.34, 0);
+  const green = mat('#2fb257');
+  const body = mesh(new THREE.SphereGeometry(0.24, 18, 14), green, 0.06, 0.34, 0);
   body.scale.set(1.25, 0.95, 0.9);
   g.add(body);
   const canopy = mesh(new THREE.SphereGeometry(0.2, 18, 12, 0, Math.PI), GLASS(), 0.14, 0.38, 0);
@@ -143,10 +143,10 @@ function helicopter() {
   canopy.rotation.z = -0.25;
   canopy.scale.set(0.85, 0.85, 0.85);
   g.add(canopy);
-  const boom = mesh(new THREE.CylinderGeometry(0.035, 0.06, 0.5, 10), yellow, -0.38, 0.4, 0);
+  const boom = mesh(new THREE.CylinderGeometry(0.035, 0.06, 0.5, 10), green, -0.38, 0.4, 0);
   boom.rotation.z = Math.PI / 2 - 0.12;
   g.add(boom);
-  g.add(mesh(new THREE.BoxGeometry(0.1, 0.16, 0.02), mat('#d99f00'), -0.6, 0.48, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.1, 0.16, 0.02), mat('#1f8f43'), -0.6, 0.48, 0));
   const tailRotor = new THREE.Group();
   tailRotor.position.set(-0.6, 0.5, 0.04);
   tailRotor.add(mesh(new THREE.BoxGeometry(0.26, 0.03, 0.01), mat('#333')));

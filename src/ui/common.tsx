@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
+/** Each token's colour matches its piece in the board game. All are bright enough to carry dark text. */
 export const TOKENS = [
-  { id: 'car', name: 'The Car', icon: '🚗' },
-  { id: 'ship', name: 'The Ship', icon: '🚢' },
-  { id: 'jet', name: 'The Jet', icon: '✈️' },
-  { id: 'helicopter', name: 'The Helicopter', icon: '🚁' },
+  { id: 'car', name: 'The Car', icon: '🚗', color: '#ff4d4d' },
+  { id: 'ship', name: 'The Ship', icon: '🚢', color: '#4d94ff' },
+  { id: 'jet', name: 'The Jet', icon: '✈️', color: '#f4f7fb' },
+  { id: 'helicopter', name: 'The Helicopter', icon: '🚁', color: '#2fc25b' },
 ];
 
-/** Colour-blind-safe player colours (Okabe–Ito). */
-export const PLAYER_COLORS = ['#E69F00', '#56B4E9', '#009E73', '#CC79A7'];
+/** Looked up by token, not read from the save, so games started with older colours follow along. */
+export const tokenColor = (id: string) => TOKENS.find((t) => t.id === id)?.color ?? '#cccccc';
 
 export const tokenIcon = (id: string) => TOKENS.find((t) => t.id === id)?.icon ?? '●';
 

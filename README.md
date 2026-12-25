@@ -141,7 +141,7 @@ npm run build:single  # one self-contained HTML file → dist-single/index.html
 - **`src/ui/store.ts`** keeps each game on the device and in step with the cloud, checking for other devices' moves every few seconds.
 - **`src/ui/`** holds the screens: setup, board map, property and Event sheets, auction, debt, game over, and the effects layer (coins, sounds, confetti).
 - **`src/ui/three/`** is the 3D board layer (Three.js, lazy-loaded): animated tokens, quick-build houses, jail bars and particle effects. Browsers without WebGL fall back to 2D sprites.
-- Player colours use the colour-blind-safe Okabe–Ito palette. Animations always play, even with the OS reduce-motion setting on.
+- Player colours match the game's pieces: red car, blue ship, white jet, green helicopter. Every player is also shown by their token, so nothing relies on colour alone. Animations always play, even with the OS reduce-motion setting on.
 
 ### 🎬 Animation Lab
 

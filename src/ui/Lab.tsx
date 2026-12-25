@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { initialState } from '../engine/engine';
 import { Board } from './Board';
 import { walkPath } from './BoardFx';
-import { PLAYER_COLORS, TOKENS } from './common';
+import { TOKENS } from './common';
 import { isMuted, play, setMuted } from './sound';
 import { TokenSprite, restFacing } from './TokenSprite';
 import type { BoardScene, Pt, TokenInfo } from './three/scene';
@@ -43,7 +43,7 @@ function centreOf(board: HTMLElement, space: number): (Pt & { w: number; h: numb
 }
 
 export function Lab() {
-  const state = useMemo(() => initialState(TOKENS.map((t, i) => ({ name: t.name, token: t.id, color: PLAYER_COLORS[i] }))), []);
+  const state = useMemo(() => initialState(TOKENS.map((t) => ({ name: t.name, token: t.id, color: t.color }))), []);
   const wrap = useRef<HTMLDivElement>(null);
   const [board, setBoard] = useState<HTMLElement | null>(null);
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
@@ -117,7 +117,7 @@ export function Lab() {
       return {
         id,
         token: order[id],
-        color: PLAYER_COLORS[id],
+        color: TOKENS[id].color,
         current,
         space,
         facing: restFacing(space),
@@ -158,7 +158,7 @@ export function Lab() {
         const at = centreOf(bd, 13)!;
         const level = sc0.kind === 'build' ? (i % 5) + 1 : Math.max(1, 4 - (i % 4));
         setStatus(sc0.kind === 'build' ? `Building level ${level}` : `Knocked down to level ${level}`);
-        sc.build(at, Math.min(at.w, at.h), PLAYER_COLORS[id], level, sc0.kind === 'build', 0, () => {}, (s) => play(s));
+        sc.build(at, Math.min(at.w, at.h), TOKENS[id].color, level, sc0.kind === 'build', 0, () => {}, (s) => play(s));
         await waitScene(2400);
         return;
       }
@@ -208,7 +208,7 @@ export function Lab() {
                 <button
                   key={t.id}
                   className={`chip ${token === t.id ? 'selected' : ''}`}
-                  style={{ ['--pc' as string]: PLAYER_COLORS[TOKENS.indexOf(t)] }}
+                  style={{ ['--pc' as string]: t.color }}
                   onClick={() => setToken(t.id)}
                 >
                   <span className="chip-icon">

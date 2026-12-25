@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Cloud, cloudState, type GameMeta } from './cloud';
+import { tokenColor } from './common';
 import { normalizeCode } from './codes';
 import { replay, standings } from '../engine/engine';
 import { startNewGame } from './newGame';
@@ -89,7 +90,7 @@ export function Home() {
         <span className="home-game-players">
           {g.players.length ? (
             g.players.map((p) => (
-              <span key={p.token} className="home-chip" style={{ ['--pc' as string]: p.color }} title={p.name}>
+              <span key={p.token} className="home-chip" style={{ ['--pc' as string]: tokenColor(p.token) }} title={p.name}>
                 <TokenSprite token={p.token} facing={0} />
               </span>
             ))
