@@ -2,30 +2,34 @@ import { useState } from 'react';
 import type { PlayerSetup } from '../engine/engine';
 import { TOKENS } from './common';
 import { play } from './sound';
-import { START_CASH } from '../data/game';
 import { ShareSheet } from './Share';
 import { TokenSprite } from './TokenSprite';
+import { TurnOrder } from './TurnOrder';
 
 export function Setup({ id, name, onStart, onBack }: { id: string; name: string; onStart: (p: PlayerSetup[]) => void; onBack: () => void }) {
   const [sharing, setSharing] = useState(false);
-  // Selected tokens in turn order.
+  // Selected tokens, in the order they were tapped. That's how they're first seated round the table.
   const [order, setOrder] = useState<string[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
+  // Set once everyone has a piece, which moves on to drawing who goes first.
+  const [players, setPlayers] = useState<PlayerSetup[] | null>(null);
 
   const toggle = (id: string) => {
     play(order.includes(id) ? 'tap' : 'pick');
     setOrder((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
   };
 
-  const start = () => {
-    play('kaching');
-    onStart(
+  const next = () => {
+    play('pick');
+    setPlayers(
       order.map((id) => {
         const t = TOKENS.find((x) => x.id === id)!;
         return { token: id, name: names[id]?.trim() || t.name, color: t.color };
       }),
     );
   };
+
+  if (players) return <TurnOrder players={players} onStart={onStart} onBack={() => setPlayers(null)} />;
 
   return (
     <div className="setup">
@@ -35,7 +39,7 @@ export function Setup({ id, name, onStart, onBack }: { id: string; name: string;
         </button>
         <div className="logo-badge">M</div>
         <h1>{name}</h1>
-        <p>Pick 2 to 4 tokens in the order you'll play.</p>
+        <p>Pick 2 to 4 tokens. Next, we'll draw who goes first.</p>
         <button className="btn ghost small setup-code" onClick={() => setSharing(true)}>
           Game code: <code>{id}</code> · Share
         </button>
@@ -43,8 +47,7 @@ export function Setup({ id, name, onStart, onBack }: { id: string; name: string;
       </div>
       <div className="token-grid">
         {TOKENS.map((t) => {
-          const pos = order.indexOf(t.id);
-          const on = pos >= 0;
+          const on = order.includes(t.id);
           return (
             <div key={t.id} className={`token-card ${on ? 'on' : ''}`} style={{ ['--pc' as string]: t.color }}>
               <button className="token-pick" onClick={() => toggle(t.id)} aria-pressed={on}>
@@ -59,7 +62,7 @@ export function Setup({ id, name, onStart, onBack }: { id: string; name: string;
                   </span>
                 )}
                 <span className="token-name">{t.name}</span>
-                {on && <span className="token-order">{pos + 1}</span>}
+                {on && <span className="token-order" aria-hidden>✓</span>}
               </button>
               {on && (
                 <input
@@ -74,8 +77,8 @@ export function Setup({ id, name, onStart, onBack }: { id: string; name: string;
           );
         })}
       </div>
-      <button className="btn primary big" disabled={order.length < 2} onClick={start}>
-        {order.length < 2 ? 'Pick at least 2 tokens' : `Start game · M${START_CASH.toLocaleString()} each`}
+      <button className="btn primary big" disabled={order.length < 2} onClick={next}>
+        {order.length < 2 ? 'Pick at least 2 tokens' : 'Next: who goes first?'}
       </button>
     </div>
   );
