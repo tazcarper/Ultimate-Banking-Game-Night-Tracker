@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { COLOR_HEX, DEED_BY_ID, DEEDS, EVENT_CARDS, type EventCard, type EventEffect } from '../data/game';
-import { apply, GameError, ownedBy, type Action, type GameState } from '../engine/engine';
+import { EVENT_CARDS, type EventCard, type EventEffect } from '../data/game';
+import { apply, GameError, type Action, type GameState } from '../engine/engine';
 import { ActorPicker } from './PropertySheet';
-import { HouseIcon, PlayerChip, Sheet } from './common';
+import { PlayerChip, Sheet } from './common';
+import { picksProperty } from './pickRules';
 import { TokenSprite } from './TokenSprite';
 
 export const EFFECT_ICON: Record<EventEffect, string> = {
@@ -24,57 +25,12 @@ export const EFFECT_ICON: Record<EventEffect, string> = {
 
 const GOOD: EventEffect[] = ['ownToFive', 'ownSetUp', 'ownSideUp', 'ownUpNeighboursDown', 'moveAnywhere', 'bothCollect200', 'swap'];
 
-type Need = 'own' | 'any' | 'other' | 'swap' | 'none' | 'move';
-const NEED: Record<EventEffect, Need> = {
-  ownToFive: 'own',
-  ownSetUp: 'own',
-  ownSetDown: 'own',
-  ownSideUp: 'own',
-  ownSideDown: 'own',
-  ownUpNeighboursDown: 'own',
-  anyResetToOne: 'any',
-  moveAnywhere: 'move',
-  bothCollect200: 'other',
-  sendToJail: 'other',
-  swap: 'swap',
-  gridlock: 'none',
-  onTheRun: 'none',
-  highwayTax: 'none',
-};
-
-function DeedChips({ state, deeds, value, onPick }: { state: GameState; deeds: number[]; value?: number; onPick: (d: number) => void }) {
-  if (!deeds.length) return <p className="muted">No properties to pick.</p>;
-  return (
-    <div className="deed-chips">
-      {deeds.map((id) => {
-        const d = DEED_BY_ID[id];
-        const { level, owner } = state.props[id];
-        return (
-          <button key={id} className={`deed-chip ${value === id ? 'selected' : ''}`} style={{ ['--band' as string]: COLOR_HEX[d.color] }} onClick={() => onPick(id)}>
-            <span className="deed-chip-num">{id}</span>
-            {d.name}
-            <span
-              className="deed-chip-houses"
-              style={{ ['--owner' as string]: owner !== null ? state.players[owner].color : undefined }}
-              role="img"
-              aria-label={`${level} ${level === 1 ? 'house' : 'houses'}`}
-            >
-              <HouseIcon />
-              {level}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 export function EventSheet({
   state,
   at,
   defaultActor,
   dispatch,
-  onMove,
+  onPick,
   onClose,
 }: {
   state: GameState;
@@ -82,16 +38,14 @@ export function EventSheet({
   at?: number;
   defaultActor: number;
   dispatch: (a: Action) => boolean;
-  /** Card moved the player: let them pick the property on the board. */
-  onMove: (actor: number) => void;
+  /** The card is played on a property: pick it on the board. */
+  onPick: (card: number) => void;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState('');
   const [card, setCard] = useState<EventCard | null>(null);
   const [actor, setActor] = useState(defaultActor);
-  const [deed, setDeed] = useState<number>();
   const [other, setOther] = useState<number>();
-  const [otherDeed, setOtherDeed] = useState<number>();
 
   const cards = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -99,7 +53,7 @@ export function EventSheet({
     return EVENT_CARDS.filter((c) => `${c.id} ${c.title} ${c.flavour} ${c.instruction}`.toLowerCase().includes(q));
   }, [query]);
 
-  const action: Action | null = card ? { type: 'event', player: actor, card: card.id, deed, other, otherDeed, at } : null;
+  const action: Action | null = card ? { type: 'event', player: actor, card: card.id, other, at } : null;
 
   // Preview the result by running the action against the current state.
   const preview = useMemo(() => {
@@ -119,7 +73,7 @@ export function EventSheet({
         <input className="search" autoFocus placeholder="Search by title, number or effect: “rent”, “jail”, “swap”…" value={query} onChange={(e) => setQuery(e.target.value)} />
         <div className="event-grid">
           {cards.map((c) => (
-            <button key={c.id} className={`event-card ${GOOD.includes(c.effect) ? 'good' : 'bad'}`} onClick={() => setCard(c)}>
+            <button key={c.id} className={`event-card ${GOOD.includes(c.effect) ? 'good' : 'bad'}`} onClick={() => (picksProperty(c.effect) ? onPick(c.id) : setCard(c))}>
               <span className="event-icon">{EFFECT_ICON[c.effect]}</span>
               <span className="event-title">{c.title}</span>
               <span className="event-instr">{c.instruction}</span>
@@ -131,21 +85,10 @@ export function EventSheet({
     );
   }
 
-  const need = NEED[card.effect];
-  const mine = ownedBy(state, actor);
-  const allOwned = DEEDS.filter((d) => state.props[d.id].owner !== null).map((d) => d.id);
-  const confirm = () => {
-    if (!action) return;
-    if (dispatch(action)) {
-      if (need === 'move') onMove(actor);
-      else onClose();
-    }
-  };
+  const needsPlayer = card.effect === 'bothCollect200' || card.effect === 'sendToJail';
   const changeActor = (id: number) => {
     setActor(id);
-    setDeed(undefined);
     setOther(undefined);
-    setOtherDeed(undefined);
   };
 
   return (
@@ -164,7 +107,7 @@ export function EventSheet({
       </div>
       <ActorPicker state={state} value={actor} onChange={changeActor} label="Who drew it?" />
 
-      {(need === 'other' || need === 'swap') && (
+      {needsPlayer && (
         <div className="actor">
           <span className="actor-label">{card.effect === 'sendToJail' ? 'Send who to Jail?' : 'Pick another player'}</span>
           <div className="chips">
@@ -178,31 +121,10 @@ export function EventSheet({
                   color={p.color}
                   selected={other === p.id}
                   sub={p.inJail ? 'In Jail' : undefined}
-                  onClick={() => {
-                    setOther(p.id);
-                    setOtherDeed(undefined);
-                  }}
+                  onClick={() => setOther(p.id)}
                 />
               ))}
           </div>
-        </div>
-      )}
-      {need === 'swap' && other !== undefined && (
-        <div className="actor">
-          <span className="actor-label">Their property</span>
-          <DeedChips state={state} deeds={ownedBy(state, other)} value={otherDeed} onPick={setOtherDeed} />
-        </div>
-      )}
-      {(need === 'own' || need === 'swap') && (
-        <div className="actor">
-          <span className="actor-label">{need === 'swap' ? 'Your property' : 'Pick one of your properties'}</span>
-          <DeedChips state={state} deeds={mine} value={deed} onPick={setDeed} />
-        </div>
-      )}
-      {need === 'any' && (
-        <div className="actor">
-          <span className="actor-label">Pick any owned property</span>
-          <DeedChips state={state} deeds={allOwned} value={deed} onPick={setDeed} />
         </div>
       )}
 
@@ -218,19 +140,10 @@ export function EventSheet({
       )}
 
       <div className="actions">
-        {(need === 'own' && mine.length === 0) || (need === 'any' && allOwned.length === 0) ? (
-          <>
-            <p className="note">Nothing can happen, so nothing happens. Put the card back.</p>
-            <button className="btn secondary big" onClick={onClose}>
-              Done
-            </button>
-          </>
-        ) : (
-          <button className="btn primary big" disabled={!preview?.ok} onClick={confirm}>
-            {need === 'move' ? 'Play card, then pick the property' : 'Play card'}
-            {!preview?.ok && preview?.error && <small>{preview.error}</small>}
-          </button>
-        )}
+        <button className="btn primary big" disabled={!preview?.ok} onClick={() => action && dispatch(action) && onClose()}>
+          Play card
+          {!preview?.ok && preview?.error && <small>{preview.error}</small>}
+        </button>
         <button className="btn ghost" onClick={() => setCard(null)}>
           ← Different card
         </button>

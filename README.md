@@ -84,10 +84,10 @@ When you're done, tap **▶ End turn** (or press the **spacebar** on a keyboard)
 
 Tap **★ Event card**, then search or scroll for the card you drew. Try typing *rent*, *jail* or *swap*.
 
-- 🏠 **Cards that hit a property** ask you to pick it. They only list properties you're allowed to choose.
+- 🏠 **Cards that hit a property** ask you to pick it on the board. The ones you can choose slide in towards the middle, and the rest go dim.
 - 👥 **Cards that involve another player** ask who.
 - 🧭 **Cards that move you** let you tap the property you moved to. You can then buy it, auction it or raise its rent. You never pay rent and never collect GO salary when an Event card moves you.
-- 👀 A green **preview** shows exactly what will happen before you tap **Play card**.
+- 👀 A **preview** shows exactly what will happen, such as *4→3* houses beside each property it changes, before you confirm.
 
 <div align="center">
 <img src="docs/screenshots/events.jpg" alt="The searchable Event card picker" width="700">
