@@ -11,7 +11,7 @@ Keep every balance, deed and rent level on a phone, tablet or laptop, without th
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
 ![Fan made](https://img.shields.io/badge/fan--made-not%20official-CC79A7)
 
-<img src="docs/screenshots/desktop.jpg" alt="Game Night Banker on a laptop: player balances on the left, the board map in the middle, quick actions along the bottom" width="860">
+<img src="docs/screenshots/desktop.jpg" alt="Game Night Banker on a laptop: player balances on the left, the board map on the right with each property's owner, houses and rent, and quick actions below it" width="860">
 
 </div>
 
@@ -48,10 +48,15 @@ The **MONOPOLY Ultimate Banking** board game comes with an electronic banking un
 ### 1. Set up the table
 
 1. Set up the board game as usual, but leave the banking unit in the box.
-2. Open the app, give the game a name if you like (for example *Friday night*) and tap **Start**. Each game gets a random three-word code, like `squid-juggles-pancakes`, and its own address (`/game/squid-juggles-pancakes`), so several games can run at once. Tap **Share** to send the code or link; other players can tap **Join an existing game** and type it in.
-3. Tap **2 to 4 tokens** and add names if you like.
+2. Open the app and tap **Start game**. You can name the game later from its ⚙ menu. Each game gets a random three-word code, like `squid-juggles-pancakes`, and its own address (`/game/squid-juggles-pancakes`), so several games can run at once. Tap **Share** to send the code or link; other players can type it in under **Join a game**.
+3. Tap **2 to 4 tokens**, add names if you like, then tap **Next: who goes first?**
 4. Drag the players around the table to match where you're sitting, then tap **Spin** to pick who goes first at random. **Reroll** picks someone else, or tap a player to start with them. Play runs clockwise.
 5. Tap **Start game**. Everyone gets **M1,500**.
+
+<div align="center">
+<img src="docs/screenshots/home.jpg" alt="The home screen: the Game Night Banker logo above a New game card and a Join a game card" width="430">
+<img src="docs/screenshots/turn-order.jpg" alt="Four players seated around a table, with the arrow pointing at the Jet, who goes first" width="384">
+</div>
 
 Games save after every action. With cloud saves switched on (see *Deploying*), you can open the same game on another phone or tablet and it stays in step. Without them, games are kept on the device you're using.
 
@@ -78,7 +83,7 @@ When you're done, tap **▶ End turn** (or press the **spacebar** on a keyboard)
 
 <div align="center">
 <img src="docs/screenshots/property.jpg" alt="A property card showing the five rent levels as a ladder with the current level lit" width="420">
-<img src="docs/screenshots/phone.jpg" alt="The app on a phone" width="200">
+<img src="docs/screenshots/phone.jpg" alt="The app on a phone: four player balances, the board map and the action buttons" width="200">
 </div>
 
 ### 3. Event cards
@@ -91,7 +96,8 @@ Tap **★ Event card**, then search or scroll for the card you drew. Try typing 
 - 👀 A **preview** shows exactly what will happen, such as *4→3* houses beside each property it changes, before you confirm.
 
 <div align="center">
-<img src="docs/screenshots/events.jpg" alt="The searchable Event card picker" width="700">
+<img src="docs/screenshots/events.jpg" alt="The searchable Event card picker" width="415">
+<img src="docs/screenshots/event-pick.jpg" alt="Playing What a Ride! on Tennessee Avenue: the board dims, and the properties it changes show their house counts, such as 3→4" width="415">
 </div>
 
 ### 4. Colour sets, auctions and Jail
@@ -105,6 +111,10 @@ Tap **★ Event card**, then search or scroll for the card you drew. Try typing 
 If a payment is more than a player's cash, the app takes all their cash and then asks them to **hand over properties**. Each property counts at its purchase price, and any change comes back as cash. Properties go to the player you owe at their current rent level, or back to the bank if you owe the bank.
 
 If you can't cover the debt, you're **bankrupt** 💥 and the game ends. The app ranks everyone by cash plus property value. A tie goes to the player who owns the most expensive single property. 👑
+
+<div align="center">
+<img src="docs/screenshots/scorecard.jpg" alt="The final scorecard, with the winner on top and every player's cash, property and total" width="520">
+</div>
 
 ---
 
