@@ -6,6 +6,8 @@ import { Board } from './Board';
 import { EventSheet } from './EventSheet';
 import { FxLayer } from './Fx';
 import { DebtSheet, GameOver, HistorySheet, MenuSheet, PlayerSheet } from './Panels';
+import { usePicking } from './Picking';
+import type { Pick } from './pickRules';
 import { Players } from './Players';
 import { ActorPicker, PropertySheet } from './PropertySheet';
 import { Sheet, money, tokenIcon } from './common';
@@ -18,7 +20,7 @@ import { TokenSprite } from './TokenSprite';
 
 type Ui =
   | null
-  | { kind: 'property'; deed: number; via: 'land' | 'move'; actor?: number }
+  | { kind: 'property'; deed: number }
   | { kind: 'event'; at?: number }
   | { kind: 'location'; at?: number }
   | { kind: 'corner'; space: Corner }
@@ -62,7 +64,7 @@ export function Game({
   clearNotice: () => void;
 }) {
   const [ui, setUi] = useState<Ui>(null);
-  const [pick, setPick] = useState<{ actor: number } | null>(null);
+  const [pick, setPick] = useState<Pick | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const turn = state.players[state.turn];
   useEffect(() => {
@@ -113,19 +115,15 @@ export function Game({
 
   const flash = useMemo(() => new Set(state.fx.flatMap((f) => (f.kind === 'level' ? [f.deed] : []))), [state.fx]);
 
+  const picking = usePicking({ state, pick, setPick, dispatch, onAuction: (deed) => setUi({ kind: 'auction', deed }) });
+
   const onSpace = (i: number) => {
+    if (pick) return picking.tap(i);
     play('tap');
     const space = BOARD[i];
-    if (pick) {
-      if (space.kind === 'property') {
-        setUi({ kind: 'property', deed: space.deed, via: 'move', actor: pick.actor });
-        setPick(null);
-      }
-      return;
-    }
     switch (space.kind) {
       case 'property':
-        return setUi({ kind: 'property', deed: space.deed, via: 'land' });
+        return setUi({ kind: 'property', deed: space.deed });
       case 'event':
         return setUi({ kind: 'event', at: i });
       case 'location':
@@ -137,6 +135,7 @@ export function Game({
 
   const close = useCallback(() => setUi(null), []);
   const doUndo = () => {
+    setPick(null);
     undo();
     play('down');
     setToast({ id: Date.now(), text: 'Undone.' });
@@ -215,43 +214,37 @@ export function Game({
         <Players state={state} onPlayer={(id) => setUi({ kind: 'player', id })} />
 
         <main className="table">
-          {pick && (
-            <div className="pick-banner">
-              Tap the property {state.players[pick.actor].name} moved to
-              <button className="btn ghost small" onClick={() => setPick(null)}>
-                Cancel
-              </button>
-            </div>
-          )}
-          <Board state={state} stamp={actionCount} onSpace={onSpace} pickMode={!!pick} flash={flash}>
-            <div className="center-card" style={{ ['--pc' as string]: turn.color }}>
-              <div className="center-turn">
-                <span className="center-token"><TokenSprite token={turn.token} /></span>
-                <span>
-                  <small>Now playing</small>
-                  <b>{turn.name}</b>
-                </span>
-              </div>
-              {actionCount > 0 ? (
-                <div className="center-last" key={actionCount}>
-                  <p>{lastLog.text}</p>
-                  {lastLog.boardHint && (
-                    <div className="center-board-hint">
-                      <small>On the board</small>
-                      {lastLog.boardHint}
-                    </div>
-                  )}
-                  <button className="btn ghost small" onClick={doUndo}>
-                    ↶ Undo
-                  </button>
+          <Board state={state} stamp={actionCount} onSpace={onSpace} picking={picking.board} flash={flash}>
+            {picking.panel ?? (
+              <div className="center-card" style={{ ['--pc' as string]: turn.color }}>
+                <div className="center-turn">
+                  <span className="center-token"><TokenSprite token={turn.token} /></span>
+                  <span>
+                    <small>Now playing</small>
+                    <b>{turn.name}</b>
+                  </span>
                 </div>
-              ) : (
-                <p className="center-hint">Tap the space you landed on</p>
-              )}
-            </div>
+                {actionCount > 0 ? (
+                  <div className="center-last" key={actionCount}>
+                    <p>{lastLog.text}</p>
+                    {lastLog.boardHint && (
+                      <div className="center-board-hint">
+                        <small>On the board</small>
+                        {lastLog.boardHint}
+                      </div>
+                    )}
+                    <button className="btn ghost small" onClick={doUndo}>
+                      ↶ Undo
+                    </button>
+                  </div>
+                ) : (
+                  <p className="center-hint">Tap the space you landed on</p>
+                )}
+              </div>
+            )}
           </Board>
 
-          <nav className="dock">
+          <nav className="dock" inert={!!pick}>
             <button className="dock-btn" onClick={() => dispatch({ type: 'go', player: turn.id })}>
               <b>+{GO_SALARY}</b>
               <span>Passed GO</span>
@@ -291,11 +284,10 @@ export function Game({
 
       {ui?.kind === 'property' && (
         <PropertySheet
-          key={`${ui.deed}-${ui.via}`}
+          key={ui.deed}
           state={state}
           deedId={ui.deed}
-          via={ui.via}
-          defaultActor={ui.actor ?? state.turn}
+          defaultActor={state.turn}
           dispatch={dispatch}
           onAuction={(deed) => setUi({ kind: 'auction', deed })}
           onClose={close}
@@ -307,9 +299,9 @@ export function Game({
           at={ui.at}
           defaultActor={state.turn}
           dispatch={dispatch}
-          onMove={(actor) => {
+          onPick={(card) => {
             setUi(null);
-            setPick({ actor });
+            setPick({ actor: state.turn, card, at: ui.at });
           }}
           onClose={close}
         />
@@ -328,7 +320,7 @@ export function Game({
       )}
       {ui?.kind === 'corner' && <CornerSheet state={state} space={ui.space} dispatch={dispatch} onClose={close} />}
       {ui?.kind === 'player' && (
-        <PlayerSheet state={state} playerId={ui.id} dispatch={dispatch} onClose={close} onDeed={(deed) => setUi({ kind: 'property', deed, via: 'land' })} />
+        <PlayerSheet state={state} playerId={ui.id} dispatch={dispatch} onClose={close} onDeed={(deed) => setUi({ kind: 'property', deed })} />
       )}
       {ui?.kind === 'auction' && <Auction state={state} deedId={ui.deed} dispatch={dispatch} onClose={close} />}
       {ui?.kind === 'history' && <HistorySheet state={state} onUndo={doUndo} onClose={close} />}

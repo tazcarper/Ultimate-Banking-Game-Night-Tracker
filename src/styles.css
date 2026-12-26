@@ -623,9 +623,6 @@ h3 {
 .cell.jail {
   background: linear-gradient(145deg, rgba(243, 154, 31, 0.3), rgba(243, 154, 31, 0.08));
 }
-.cell.hl {
-  box-shadow: 0 0 0 2px var(--gold);
-}
 .cell.flash {
   animation: flash 1.2s ease;
 }
@@ -637,17 +634,6 @@ h3 {
   30% {
     filter: brightness(1.8) drop-shadow(0 0 8px var(--gold));
     transform: scale(1.08);
-  }
-}
-.board.picking .cell.prop {
-  animation: pulse 1.2s ease-in-out infinite;
-}
-.board.picking .cell.special {
-  opacity: 0.3;
-}
-@keyframes pulse {
-  50% {
-    box-shadow: 0 0 0 2px var(--gold), 0 0 14px rgba(245, 200, 76, 0.5);
   }
 }
 .board-center {
@@ -723,20 +709,216 @@ h3 {
   letter-spacing: 0.08em;
   margin-bottom: 2px;
 }
-.pick-banner {
+/* ---------- Picking a property on the board ---------- */
+/* One clock for the whole board. Every tile reads the nudge from it, so no two can drift apart. */
+@property --beat {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+@keyframes beat {
+  0%,
+  55%,
+  85%,
+  100% {
+    --beat: 0;
+  }
+  70% {
+    --beat: 1;
+  }
+}
+.board.picking {
+  --step: clamp(8px, 1.9cqi, 17px);
+  animation: beat 2.6s ease-in-out 1s infinite;
+}
+/* Which way is "in", towards the middle of the board. */
+.side-0 {
+  --ix: 0;
+  --iy: -1;
+}
+.side-1 {
+  --ix: 1;
+  --iy: 0;
+}
+.side-2 {
+  --ix: 0;
+  --iy: 1;
+}
+.side-3 {
+  --ix: -1;
+  --iy: 0;
+}
+.picking .cell {
+  transition: opacity 0.35s, filter 0.35s, transform 0.45s cubic-bezier(0.34, 1.5, 0.64, 1), box-shadow 0.25s;
+}
+.picking .cell.special,
+.picking .cell.t-off {
+  opacity: 0.3;
+  filter: saturate(0.35);
+  transform: scale(0.9);
+  cursor: not-allowed;
+}
+.picking .house-slot.t-off {
+  opacity: 0.25;
+}
+.picking .cell.t-quiet {
+  opacity: 0.5;
+  filter: saturate(0.6);
+  transform: scale(0.95);
+}
+.picking .board-3d {
+  opacity: 0.35;
+}
+.board-3d {
+  transition: opacity 0.35s;
+}
+.picking .t-main {
+  --go: calc(1 + var(--beat) * 0.28);
+  translate: calc(var(--ix) * var(--step) * var(--go)) calc(var(--iy) * var(--step) * var(--go));
+  animation: step-out 0.55s cubic-bezier(0.3, 1.7, 0.5, 1) calc(var(--i) * 16ms) backwards;
+}
+@keyframes step-out {
+  0% {
+    translate: 0 0;
+  }
+}
+.picking .cell.t-main {
+  z-index: 2;
+  background-color: #1c2c50;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--owner) 90%, #fff 10%), 0 5px 0 #0a1122, 0 14px 22px rgba(0, 0, 0, 0.65);
+}
+/* A tile in focus: the rest step back, and every tile it would change lights up. */
+.picking.focused .t-main {
+  --go: 1;
+}
+.picking.focused .cell.t-main:not(.sel, .hit) {
+  opacity: 0.5;
+}
+.picking .cell.prop.hit {
+  opacity: 1;
+  filter: none;
+  transform: none;
+}
+.picking .cell.hit:not(.sel) {
+  box-shadow: 0 0 0 2px var(--gold);
+}
+.picking .house-slot.hit {
+  opacity: 1;
+  z-index: 5;
+}
+.picking .cell.prop.sel {
+  --go: 2;
+  z-index: 4;
+  opacity: 1;
+  filter: none;
+  transform: scale(1.16);
+  box-shadow: 0 0 0 3px var(--gold), 0 18px 30px rgba(0, 0, 0, 0.7);
+}
+.picking .house-slot.t-main.sel {
+  --go: 3.1;
+  z-index: 5;
+}
+.cell-houses.change {
+  color: #06170d;
+  font-size: 1.25em;
+  animation: change-in 0.4s cubic-bezier(0.34, 1.7, 0.64, 1);
+}
+.cell-houses.change.up {
+  background: var(--good);
+}
+.cell-houses.change.down {
+  background: #ff8f82;
+  color: #2a0603;
+}
+@keyframes change-in {
+  from {
+    scale: 0.4;
+    opacity: 0;
+  }
+}
+.dock[inert] {
+  opacity: 0.35;
+}
+
+.pick-panel {
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: max(5px, 2.2cqi);
+  text-align: center;
+}
+.pick-panel h2 {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-  background: var(--gold);
-  color: #1b1405;
-  font-weight: 700;
-  padding: 10px 14px;
-  border-radius: 14px;
-  animation: slideDown 0.3s ease;
+  gap: 0.5em;
+  font-size: clamp(16px, 5.4cqi, 25px);
+  line-height: 1.2;
+  letter-spacing: -0.015em;
 }
-.pick-banner .btn.ghost {
-  color: #1b1405;
+.pick-panel p {
+  margin: 0;
+  font-size: clamp(13px, 3.7cqi, 17px);
+  line-height: 1.35;
+}
+.pick-panel .pick-instr {
+  color: #b4bfd8;
+}
+.pick-panel .pick-ask {
+  font-weight: 750;
+  font-size: clamp(14px, 4.3cqi, 20px);
+}
+.pick-panel .pick-ask.no {
+  color: #ff9d92;
+  animation: pick-shake 0.35s ease;
+}
+@keyframes pick-shake {
+  25% {
+    transform: translateX(-6px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
+}
+.pick-panel .pick-count {
+  color: var(--gold);
+  font-weight: 650;
+}
+.pick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.pick-actions .btn {
+  min-height: 46px;
+}
+.pick-who {
+  display: flex;
+  gap: 6px;
+}
+.pick-who button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  font-size: 1.35rem;
+  opacity: 0.55;
+  background: var(--panel);
+}
+.pick-who button[aria-pressed='true'] {
+  opacity: 1;
+  background: color-mix(in srgb, var(--pc) 30%, transparent);
+  box-shadow: 0 0 0 2px var(--pc);
+}
+/* On a phone the middle of the board is small: the card itself is on the table, so drop its text. */
+@container (max-width: 330px) {
+  .pick-panel .pick-instr,
+  .pick-panel .event-icon {
+    display: none;
+  }
 }
 
 /* ---------- Dock ---------- */
@@ -1057,22 +1239,6 @@ h3 {
   color: #0b1220;
   font-weight: 800;
   font-size: 0.78rem;
-}
-.deed-chip-houses {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  margin-left: auto;
-  padding: 2px 8px 2px 6px;
-  border-radius: 99px;
-  background: rgba(10, 10, 14, 0.82);
-  color: #fff;
-  font-weight: 800;
-}
-.deed-chip-houses svg {
-  width: 1.15em;
-  height: 1.15em;
-  fill: var(--owner);
 }
 .actions {
   display: flex;

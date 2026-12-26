@@ -3,6 +3,7 @@ import { BOARD, COLOR_HEX, DEED_BY_ID, type Space } from '../data/game';
 import { rentFor, type GameState } from '../engine/engine';
 import { useBoardFx } from './BoardFx';
 import { HouseIcon } from './common';
+import type { BoardPicking } from './Picking';
 import { TokenSprite, restFacing } from './TokenSprite';
 
 /** Grid position of each of the 36 spaces on a 10×10 ring (GO bottom-right, clockwise). */
@@ -39,8 +40,7 @@ function Tokens({ state, index, hidden }: { state: GameState; index: number; hid
 export function Board({
   state,
   onSpace,
-  highlight,
-  pickMode,
+  picking,
   flash,
   stamp,
   children,
@@ -50,8 +50,8 @@ export function Board({
   /** Action count: animations run only when it goes up. */
   stamp: number;
   onSpace: (index: number) => void;
-  highlight?: Set<number>;
-  pickMode?: boolean;
+  /** Set while a property is being picked: which tiles qualify, and what the one in focus would change. */
+  picking?: BoardPicking;
   flash?: Set<number>;
   children?: ReactNode;
   /** Cells only: no tokens and no animation layer (the Animation Lab draws its own). */
@@ -60,7 +60,7 @@ export function Board({
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const fx = useBoardFx(state, stamp, el);
   return (
-    <div className={`board ${pickMode ? 'picking' : ''} ${fx.three ? 'three' : ''}`} ref={setEl} data-bare={bare ? '' : undefined}>
+    <div className={`board ${picking ? 'picking' : ''} ${picking?.focused ? 'focused' : ''} ${fx.three ? 'three' : ''}`} ref={setEl} data-bare={bare ? '' : undefined}>
       {BOARD.map((space, i) => {
         const { row, col } = pos(i);
         const corner = i % 9 === 0;
@@ -74,7 +74,6 @@ export function Board({
               className={`cell special ${space.kind} ${corner ? 'corner' : ''}`}
               style={style}
               onClick={() => onSpace(i)}
-              disabled={pickMode}
               aria-label={s.label}
             >
               <span className="cell-icon">{s.icon}</span>
@@ -90,8 +89,10 @@ export function Board({
           <button
             key={i}
             data-space={i}
-            className={`cell prop ${owner ? 'owned' : ''} ${highlight?.has(deed.id) ? 'hl' : ''} ${flash?.has(deed.id) ? 'flash' : ''}`}
-            style={{ ...style, ['--band' as string]: COLOR_HEX[deed.color], ['--owner' as string]: owner?.color ?? 'transparent' }}
+            className={`cell prop side-${Math.floor(i / 9)} ${picking?.mark(deed.id) ?? ''} ${owner ? 'owned' : ''} ${flash?.has(deed.id) ? 'flash' : ''}`}
+            style={{ ...style, ['--band' as string]: COLOR_HEX[deed.color], ['--owner' as string]: owner?.color ?? 'transparent', ['--i' as string]: i }}
+            onPointerEnter={(e) => e.pointerType === 'mouse' && picking?.onHover(deed.id)}
+            onPointerLeave={() => picking?.onHover(null)}
             onClick={() => onSpace(i)}
             aria-label={`${deed.name}${owner ? `, owned by ${owner.name}, ${prop.level} ${prop.level === 1 ? 'house' : 'houses'}, rent ${rentFor(state, deed.id)}` : `, unowned, ${deed.price}`}`}
           >
@@ -113,15 +114,18 @@ export function Board({
         if (space.kind !== 'property') return null;
         const prop = state.props[space.deed];
         const owner = prop.owner !== null ? state.players[prop.owner] : null;
-        if (!owner) return null;
+        const change = picking?.badge(space.deed);
+        if (!owner && !change) return null;
         const { row, col } = pos(i);
         // House count sits just inside the ring of tiles, on the board's inner area.
         return (
-          <div key={`h${i}`} className={`house-slot side-${Math.floor(i / 9)}`} style={{ gridRow: row, gridColumn: col, ['--owner' as string]: owner.color }} aria-hidden>
-            <span className="cell-houses" data-houses={i}>
-              <HouseIcon />
-              {prop.level}
-            </span>
+          <div key={`h${i}`} className={`house-slot side-${Math.floor(i / 9)} ${picking?.mark(space.deed) ?? ''}`} style={{ gridRow: row, gridColumn: col, ['--owner' as string]: owner?.color ?? 'transparent', ['--i' as string]: i }} aria-hidden>
+            {change ?? (
+              <span className="cell-houses" data-houses={i}>
+                <HouseIcon />
+                {prop.level}
+              </span>
+            )}
           </div>
         );
       })}

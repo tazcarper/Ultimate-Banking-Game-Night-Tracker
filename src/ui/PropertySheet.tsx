@@ -53,7 +53,6 @@ export function RentLadder({ deedId, level, owned }: { deedId: number; level: nu
 export function PropertySheet({
   state,
   deedId,
-  via,
   defaultActor,
   dispatch,
   onAuction,
@@ -61,8 +60,6 @@ export function PropertySheet({
 }: {
   state: GameState;
   deedId: number;
-  /** "move" = arrived by Location space or Event card: no rent is due. */
-  via: 'land' | 'move';
   defaultActor: number;
   dispatch: (a: Action) => boolean;
   onAuction: (deed: number) => void;
@@ -98,17 +95,8 @@ export function PropertySheet({
     actions = (
       <button className="btn primary big" disabled={!can(state, raise)} onClick={() => act(raise)}>
         {prop.level >= 5 ? 'Rent is already at level 5' : `Raise rent to level ${prop.level + 1}`}
-        <small>{via === 'move' ? 'You moved to your own property' : 'You landed on your own property'}</small>
+        <small>You landed on your own property</small>
       </button>
-    );
-  } else if (via === 'move') {
-    actions = (
-      <div className="note">
-        You moved here with a card or the Location space, so no rent is due. Nothing else happens.
-        <button className="btn secondary" onClick={onClose}>
-          OK
-        </button>
-      </div>
     );
   } else {
     const pay: Action = { type: 'payRent', player: actor, deed: deedId };
@@ -153,7 +141,7 @@ export function PropertySheet({
         )}
       </div>
       <RentLadder deedId={deedId} level={prop.level} owned={!!owner} />
-      <ActorPicker state={state} value={actor} onChange={setActor} label={via === 'move' ? 'Who moved here?' : 'Who landed here?'} />
+      <ActorPicker state={state} value={actor} onChange={setActor} label="Who landed here?" />
       <div className="actions">{actions}</div>
     </Sheet>
   );
