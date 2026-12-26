@@ -266,8 +266,11 @@ h3 {
 }
 @media (min-width: 1000px) {
   .layout {
+    /* The scoreboard takes most of the width the board can't use: the board is as wide as it is tall (see .board).
+       76px = side padding, column gap and a scrollbar. */
+    --side: clamp(300px, (100vw - 76px - (100dvh - 150px)) * 0.822, 493px);
     display: grid;
-    grid-template-columns: 300px 1fr;
+    grid-template-columns: var(--side) minmax(0, 1fr);
     align-items: start;
     gap: 20px;
     padding: 0 20px 20px;
@@ -275,41 +278,63 @@ h3 {
 }
 
 /* ---------- Players ---------- */
+/* Tiles grow into the space the board leaves free, up to about 1.7 times their base area on a laptop.
+   --u is the tile's scale (1px on a 190 x 110 tile); everything inside a tile is sized with it. */
 .players {
+  --cols: 2;
+  --rows: 1;
+  --gap: 8px;
+  --board: min(100vw - 20px, 100dvh - 150px);
+  --free: calc(100dvh - 177px - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--board));
+  --tile-w: calc((100vw - 20px - (var(--cols) - 1) * var(--gap)) / var(--cols));
+  --tile-h: clamp(92px, (var(--free) - (var(--rows) - 1) * var(--gap)) / var(--rows) * 0.675, clamp(95px, var(--tile-w) * 0.54, 142px));
+  --fit: 0.822; /* how much of the tile's width the text may fill */
+  --u: min(var(--tile-w) / 190 * var(--fit), max(var(--tile-h), 100px) / 110);
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: var(--gap);
+}
+.players.n3 {
+  --cols: 3;
+}
+.players.n4 {
+  --rows: 2;
 }
 @media (max-width: 699px) {
   .players.n3 {
-    grid-template-columns: repeat(3, 1fr);
+    --fit: 1;
   }
   .players.n3 .player-sub .worth,
   .players.n3 .rank {
     display: none;
   }
-  .players.n3 .player-cash {
-    font-size: 1.3rem;
-  }
-  .players.n3 .player-top {
-    font-size: 0.82rem;
-    gap: 4px;
-  }
-  .players.n3 .player-token {
-    font-size: 1.05rem;
-  }
 }
-@media (min-width: 700px) and (max-width: 999px) {
-  .players {
-    grid-template-columns: repeat(4, 1fr);
+/* Squarer tablets have no height to spare for a second row. */
+@media (min-width: 700px) and (max-width: 999px) and (min-aspect-ratio: 7/10) {
+  .players.n4 {
+    --cols: 4;
+    --rows: 1;
+    --fit: 1;
   }
 }
 @media (min-width: 1000px) {
-  .players {
-    grid-template-columns: 1fr;
-    gap: 12px;
+  .players,
+  .players.n3,
+  .players.n4 {
+    --cols: 1;
+    --rows: 2;
+    --gap: 12px;
+    --free: calc(100dvh - 74px);
+    --tile-w: var(--side);
+    --tile-h: clamp(110px, (var(--free) - (var(--rows) - 1) * var(--gap)) / var(--rows) * 0.822, 206px);
     position: sticky;
     top: 12px;
+  }
+  .players.n3 {
+    --rows: 3;
+  }
+  .players.n4 {
+    --rows: 4;
   }
 }
 .player {
@@ -317,8 +342,10 @@ h3 {
   text-align: left;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px;
+  justify-content: center;
+  gap: calc(2 * var(--u));
+  min-height: var(--tile-h);
+  padding: calc(8 * var(--u)) calc(12 * var(--u));
   border-radius: var(--radius);
   background: linear-gradient(160deg, color-mix(in srgb, var(--pc) 22%, transparent), rgba(255, 255, 255, 0.03));
   border: 1px solid color-mix(in srgb, var(--pc) 40%, transparent);
@@ -344,12 +371,13 @@ h3 {
 .player-top {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: calc(6 * var(--u));
+  font-size: max(13px, 17 * var(--u));
   font-weight: 650;
   min-width: 0;
 }
 .player-token {
-  font-size: 1.3rem;
+  font-size: max(17px, 22 * var(--u));
 }
 .player-name {
   overflow: hidden;
@@ -358,30 +386,23 @@ h3 {
 }
 .rank {
   margin-left: auto;
-  font-size: 0.75rem;
+  font-size: max(12px, 13 * var(--u));
   color: var(--muted);
 }
 .rank.r1 {
-  font-size: 1rem;
+  font-size: max(16px, 17 * var(--u));
 }
 /* Gold, the one colour no player has: white is the jet's. */
 .player-cash {
-  font-size: clamp(1.4rem, 5.5vw, 2rem);
+  font-size: calc(36 * var(--u));
+  line-height: 1.15;
   color: var(--gold);
   font-weight: 800;
   text-shadow: 0 2px 5px rgba(0, 0, 0, 0.6);
   letter-spacing: -0.02em;
 }
-@media (min-width: 1000px) {
-  .player {
-    padding: 16px 18px;
-  }
-  .player-cash {
-    font-size: 2.4rem;
-  }
-}
 .player-sub {
-  font-size: 0.78rem;
+  font-size: max(12px, 13 * var(--u));
   color: var(--muted);
   display: flex;
   align-items: center;
@@ -396,6 +417,12 @@ h3 {
   border-radius: 999px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+.worth {
+  font-size: calc(15 * var(--u) / var(--fit));
+}
+.player .badge {
+  font-size: max(11px, 11 * var(--u));
 }
 .badge.jail {
   background: #ff6b6b;
