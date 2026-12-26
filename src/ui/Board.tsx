@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { BOARD, COLOR_HEX, DEED_BY_ID, type Space } from '../data/game';
+import { BOARD, COLOR_HEX, DEED_BY_ID, type ColorSet, type Space } from '../data/game';
 import { rentFor, type GameState } from '../engine/engine';
 import { useBoardFx } from './BoardFx';
 import { HouseIcon } from './common';
@@ -22,6 +22,20 @@ const SPECIAL: Record<Exclude<Space['kind'], 'property'>, { icon: string; label:
   event: { icon: '★', label: 'Event' },
   location: { icon: '⌖', label: 'Location' },
 };
+
+/** Strip colors light enough to need dark digits. */
+const LIGHT_BANDS = new Set<ColorSet>(['lightBlue', 'pink', 'orange', 'yellow']);
+
+/**
+ * Left and right tiles beside a corner share the space inside it with the tile round that corner
+ * when both are properties, so their rent tag moves along the edge to leave room for the other.
+ */
+function tagShift(i: number): string {
+  const corner = Math.round(i / 9) * 9;
+  const across = BOARD[(2 * corner - i + BOARD.length) % BOARD.length];
+  if (Math.floor(i / 9) % 2 === 0 || Math.abs(i - corner) !== 1 || across.kind !== 'property') return '';
+  return pos(i).row === 9 ? 'shift-up' : 'shift-down';
+}
 
 function Tokens({ state, index, hidden }: { state: GameState; index: number; hidden: Set<number> }) {
   const here = state.players.filter((p) => !p.bankrupt && p.position === index && !hidden.has(p.id));
@@ -96,15 +110,15 @@ export function Board({
             onClick={() => onSpace(i)}
             aria-label={`${deed.name}${owner ? `, owned by ${owner.name}, ${prop.level} ${prop.level === 1 ? 'house' : 'houses'}, rent ${rentFor(state, deed.id)}` : `, unowned, ${deed.price}`}`}
           >
-            <span className="band" />
-            <span className="cell-num">{deed.id}</span>
+            <span className="band" style={{ color: LIGHT_BANDS.has(deed.color) ? '#10131c' : '#fff' }}>
+              {deed.id}
+            </span>
             <span className="cell-name">{deed.short}</span>
-            {owner ? (
-              <span className="cell-rent" title={`Rent M${rentFor(state, deed.id)}`}>
-                M{rentFor(state, deed.id)}
+            {!owner && (
+              <span className="cell-price">
+                <span className="unit">M</span>
+                {deed.price}
               </span>
-            ) : (
-              <span className="cell-price">M{deed.price}</span>
             )}
             {!bare && <Tokens state={state} index={i} hidden={fx.moving} />}
           </button>
@@ -117,13 +131,19 @@ export function Board({
         const change = picking?.badge(space.deed);
         if (!owner && !change) return null;
         const { row, col } = pos(i);
-        // House count sits just inside the ring of tiles, on the board's inner area.
+        // House count and rent sit just inside the ring of tiles, on the board's inner area.
         return (
-          <div key={`h${i}`} className={`house-slot side-${Math.floor(i / 9)} ${picking?.mark(space.deed) ?? ''}`} style={{ gridRow: row, gridColumn: col, ['--owner' as string]: owner?.color ?? 'transparent', ['--i' as string]: i }} aria-hidden>
+          <div key={`h${i}`} className={`house-slot side-${Math.floor(i / 9)} ${tagShift(i)} ${picking?.mark(space.deed) ?? ''}`} style={{ gridRow: row, gridColumn: col, ['--owner' as string]: owner?.color ?? 'transparent', ['--i' as string]: i }} aria-hidden>
             {change ?? (
-              <span className="cell-houses" data-houses={i}>
-                <HouseIcon />
-                {prop.level}
+              <span className="cell-houses rent-tag" data-houses={i}>
+                <span className="tag-houses">
+                  <HouseIcon />
+                  {prop.level}
+                </span>
+                <span className="tag-rent">
+                  <span className="unit">M</span>
+                  {rentFor(state, space.deed)}
+                </span>
               </span>
             )}
           </div>

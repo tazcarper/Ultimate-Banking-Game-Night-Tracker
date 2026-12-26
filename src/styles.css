@@ -492,20 +492,24 @@ h3 {
 .cell:active:not(:disabled) {
   transform: scale(0.94);
 }
+.cell.prop {
+  --band-h: 28%;
+  padding-top: 20%;
+}
 .cell.prop .band {
   position: absolute;
   inset: 0 0 auto 0;
-  height: 22%;
+  height: var(--band-h);
+  display: grid;
+  place-items: center;
   background: var(--band);
+  font-size: 1.15em;
+  font-weight: 800;
+  line-height: 1;
 }
 .cell.prop.owned {
   background: color-mix(in srgb, var(--owner) 26%, rgba(255, 255, 255, 0.04));
   box-shadow: inset 0 0 0 2px var(--owner);
-}
-.cell-num {
-  margin-top: 18%;
-  font-weight: 800;
-  font-size: 1.15em;
 }
 .cell-name {
   font-weight: 600;
@@ -513,6 +517,7 @@ h3 {
 }
 .cell-price {
   color: var(--gold);
+  font-size: 1.1em;
   font-weight: 700;
 }
 .house-slot {
@@ -560,38 +565,86 @@ h3 {
   height: 1.2em;
   fill: var(--owner);
 }
-.owner-token {
-  font-size: 1.3em;
-  line-height: 1;
+/* House count on top, rent under it in the owner's color. */
+.cell-houses.rent-tag {
+  flex-direction: column;
+  gap: 0;
+  min-width: 3.1em;
+  padding: 0;
+  border-radius: 0.45em;
+  overflow: hidden;
+  font-size: 1.1em;
 }
-.cell-rent {
-  padding: 0.05em 0.45em;
-  border-radius: 99px;
+.tag-houses {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15em;
+  padding: 0.16em 0.4em 0.12em;
+}
+.tag-rent {
+  align-self: stretch;
+  padding: 0.12em 0.4em 0.16em;
   background: var(--owner);
   color: #121014;
-  font-weight: 800;
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+  text-align: center;
 }
+.unit {
+  font-size: 0.85em;
+  opacity: 0.75;
+}
+/* Tags beside a corner move along the edge, clear of the tag round the corner (see tagShift). */
+.house-slot {
+  --shift: 14px;
+}
+.shift-up .cell-houses {
+  top: calc(-1 * var(--shift));
+  translate: 0 0;
+}
+.shift-down .cell-houses {
+  top: auto;
+  bottom: calc(-1 * var(--shift));
+  translate: 0 0;
+}
+/* Phones: no names and no M, so the numbers can be as large as the tile allows. */
 @container (max-width: 560px) {
   .cell-name,
-  .cell-label {
+  .cell-label,
+  .unit {
     display: none;
   }
   .cell {
     font-size: 2.6cqi;
   }
-  .cell-num {
-    font-size: 1.05em;
+  .cell.prop {
+    --band-h: 42%;
+    padding: 42% 0 0;
   }
-  .cell-price,
-  .cell-rent {
-    font-size: 0.85em;
+  .cell.prop .band {
+    font-size: clamp(10px, 3.2cqi, 13px);
   }
-  .owner-token {
-    display: none;
+  .cell-price {
+    font-size: clamp(9.5px, 2.9cqi, 12px);
   }
-  .cell-num {
-    margin-top: 14%;
+  .cell-houses.rent-tag {
+    min-width: 2.7em;
+    font-size: clamp(8.5px, 2.8cqi, 11.5px);
+    line-height: 1.1;
+  }
+  .tag-houses {
+    padding: 1px 3px 0;
+  }
+  .tag-rent {
+    padding: 0 3px 1px;
+  }
+  .house-slot {
+    --shift: 11px;
+  }
+  .shift-up .rent-tag,
+  .shift-down .rent-tag {
+    flex-direction: row;
+  }
+  .side-3:is(.shift-up, .shift-down) .rent-tag {
+    flex-direction: row-reverse;
   }
 }
 .cell.special {
@@ -641,7 +694,7 @@ h3 {
   grid-column: 2 / 10;
   display: grid;
   place-items: center;
-  padding: 4%;
+  padding: 50px; /* clear of the rent tags */
   container-type: inline-size;
 }
 .center-card {
@@ -757,6 +810,35 @@ h3 {
   filter: saturate(0.35);
   transform: scale(0.9);
   cursor: not-allowed;
+}
+@container (max-width: 560px) {
+  .board-center {
+    padding: 8.6cqi;
+  }
+}
+.picking .board-center {
+  padding: calc(50px + var(--step));
+}
+@container (max-width: 560px) {
+  .picking .board-center {
+    padding: calc(8.4cqi + var(--step));
+  }
+  /* Cards change house counts, and the panel in the middle needs the width. */
+  .picking .tag-rent {
+    display: none;
+  }
+  .picking .rent-tag {
+    min-width: 0;
+  }
+}
+/* Tiles on both sides of a corner slide towards each other's tags, so those need more room. */
+.picking .house-slot {
+  --shift: calc(20px + var(--step));
+}
+@container (max-width: 560px) {
+  .picking .house-slot {
+    --shift: calc(11px + var(--step));
+  }
 }
 .picking .house-slot.t-off {
   opacity: 0.25;
@@ -896,12 +978,15 @@ h3 {
 }
 .pick-who {
   display: flex;
-  gap: 6px;
+  justify-content: center;
+  gap: min(6px, 2cqi);
+  width: 100%;
 }
 .pick-who button {
   display: grid;
   place-items: center;
-  width: 44px;
+  flex: 0 1 44px;
+  min-width: 0;
   height: 44px;
   border-radius: 13px;
   font-size: 1.35rem;
