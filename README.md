@@ -49,8 +49,9 @@ The **MONOPOLY Ultimate Banking** board game comes with an electronic banking un
 
 1. Set up the board game as usual, but leave the banking unit in the box.
 2. Open the app, give the game a name if you like (for example *Friday night*) and tap **Start**. Each game gets a random three-word code, like `squid-juggles-pancakes`, and its own address (`/game/squid-juggles-pancakes`), so several games can run at once. Tap **Share** to send the code or link; other players can tap **Join an existing game** and type it in.
-3. Tap **2 to 4 tokens** in turn order and add names if you like.
-4. Tap **Start game**. Everyone gets **M1,500**.
+3. Tap **2 to 4 tokens** and add names if you like.
+4. Drag the players around the table to match where you're sitting, then tap **Spin** to pick who goes first at random. **Reroll** picks someone else, or tap a player to start with them. Play runs clockwise.
+5. Tap **Start game**. Everyone gets **M1,500**.
 
 Games save after every action. With cloud saves switched on (see *Deploying*), you can open the same game on another phone or tablet and it stays in step. Without them, games are kept on the device you're using.
 
