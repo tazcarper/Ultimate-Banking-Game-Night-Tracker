@@ -137,9 +137,8 @@ export class Scenery {
   readonly lowClouds = new THREE.Group();
   readonly fades: THREE.MeshStandardMaterial[] = [];
   readonly dust: { m: THREE.Mesh; mat: THREE.MeshStandardMaterial }[] = [];
-  /** The board's spaces, marked out on the street: their outlines, and a glow for each. */
+  /** The board's spaces, marked out faintly on the street. */
   private outlines = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false });
-  private glows: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
   private mats = new Map<string, THREE.MeshStandardMaterial>();
   private parent: THREE.Object3D = this.root;
 
@@ -199,22 +198,13 @@ export class Scenery {
       const [a, b] = spanOf(n);
       // The line where this space begins, and its two long edges.
       lines.push(this.strip(a - 0.8, a + 0.8, -22, 44, 0.4), this.strip(a + 0.8, b - 0.8, -22, -20.8, 0.4), this.strip(a + 0.8, b - 0.8, 42.8, 44, 0.4));
-      const glow = new THREE.Mesh(this.strip(a + 0.8, b - 0.8, -20.8, 42.8, 0.3), new THREE.MeshBasicMaterial({ color: spaceColor(n), transparent: true, depthWrite: false }));
-      this.glows.push(glow);
-      this.root.add(glow);
     }
     this.root.add(new THREE.Mesh(mergeGeometries(lines), this.outlines));
     lines.forEach((g) => g.dispose());
   }
-  /** Light up the space the token is over; the ones behind it fade out. `x` is how far along the loop it is. */
-  showSpaces(x: number, shown: number) {
-    this.outlines.opacity = 0.42 * shown;
-    this.glows.forEach((m, n) => {
-      const [a, b] = spanOf(n);
-      const into = (((x - a) % LAP) + LAP) % LAP;
-      m.material.opacity = 0.34 * shown * clamp01(into / 14) * (1 - clamp01((into - (b - a)) / 60));
-      m.visible = m.material.opacity > 0;
-    });
+  /** Fade the outlines in with the rest of the street. They stay in the background: just enough to see the spaces go by. */
+  showSpaces(shown: number) {
+    this.outlines.opacity = 0.2 * shown;
   }
 
   private bushes: Plant[] = [];
@@ -679,7 +669,7 @@ export class StreetDrive {
       m.transparent = shown < 1;
       m.visible = shown > 0;
     });
-    scenery.showSpaces(x, shown);
+    scenery.showSpaces(shown);
     scenery.sky.visible = near > 0.6;
     scenery.lowClouds.visible = near > 0.6 && this.flies;
 

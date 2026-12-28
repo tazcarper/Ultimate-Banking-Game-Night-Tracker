@@ -56,7 +56,7 @@ The map isn't just coloured squares. All 22 properties have their own building, 
 
 - 🏘️ **Eight neighbourhoods.** Each colour set is a different place, from a New England fishing village to San Francisco Victorians. The set's colour shows up in doors, awnings, trim and flags.
 - 🏔️ **A landscape in the middle.** The land matches the houses beside it: desert mesas by the adobe homes, a ski mountain by the luxury ones, a palm beach by the Miami hotels, all around one lake.
-- 🚗 **Street-level rides.** When one token moves forward, the camera swoops down and chases it from just behind, around the corners and back up to the board. Faint lines mark each space on the street, and the one it is on lights up in its colour. The car bounces along the road, the ship sails a canal, and the jet and helicopter take off and land.
+- 🚗 **Street-level rides.** When one token moves forward, the camera swoops down and chases it from just behind, around the corners and back up to the board. Faint lines on the street mark each space. The car bounces along the road, the ship sails a canal, and the jet and helicopter take off and land.
 - 🎣 **Signs of life.** Clouds drift, boats bob and the ski lift runs. Now and then something small happens: a skier carves down the mountain, someone lands a fish, or a deer steps out of the woods. Only one at a time, so you have to be looking.
 - 👆 **Never in the way.** Balances and buttons stay on screen the whole time, and a tap on the view skips ahead. You can slow every animation to half speed or double it under ⚙.
 
