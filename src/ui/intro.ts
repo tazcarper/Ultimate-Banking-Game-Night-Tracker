@@ -4,7 +4,7 @@
  */
 export type IntroKind = 'flyover' | 'unbox' | 'dice';
 
-const WAIT_MS = 4000;
+const WAIT_MS = 8000;
 let armed: IntroKind | null = null;
 let timer = 0;
 
@@ -13,9 +13,11 @@ const mark = (state: 'wait' | 'play' | null) => {
   else delete document.documentElement.dataset.intro;
 };
 
-/** Play an entrance on the next board to appear. Until it starts, the game screen stays out of sight. */
+/**
+ * Play an entrance on the next board to appear. Until it starts, the game screen stays out of sight.
+ * It plays on devices set to reduce motion too, on purpose; a tap hurries it along.
+ */
 export function armIntro(kind: IntroKind) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   armed = kind;
   mark('wait');
   window.clearTimeout(timer);
