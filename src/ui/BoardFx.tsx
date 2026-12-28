@@ -173,9 +173,12 @@ function tokenInfos(board: HTMLElement, state: GameState): TokenInfo[] {
   });
 }
 
+/** Behind bars right now. Just visiting doesn't count, nor does someone who has since moved on. */
+const jailed = (p: GameState['players'][number]) => p.inJail && !p.bankrupt && p.position === JAIL_SPACE;
+
 export function useBoardFx(state: GameState, stamp: number, board: HTMLElement | null, picking = false) {
   const prevPos = useRef(state.players.map((p) => p.position));
-  const prevJail = useRef(state.players.map((p) => p.inJail));
+  const prevJail = useRef(state.players.map(jailed));
   const prevStamp = useRef(stamp);
   const [moves, setMoves] = useState<Move[]>([]);
   const [drops, setDrops] = useState<Drop[]>([]);
@@ -261,7 +264,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         prepare();
       }
       const jailAt = centre(board, JAIL_SPACE);
-      if (jailAt && stateRef.current.players.some((p) => p.inJail)) sc.jail(jailAt, Math.min(jailAt.w, jailAt.h), 'static');
+      if (jailAt) sc.jailMatch(jailAt, Math.min(jailAt.w, jailAt.h), stateRef.current.players.some(jailed));
       const ro = new ResizeObserver(fit);
       ro.observe(board);
       cleanup = () => {
@@ -304,12 +307,13 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
     const before = prevPos.current;
     prevPos.current = state.players.map((p) => p.position);
     const wasJailed = prevJail.current;
-    prevJail.current = state.players.map((p) => p.inJail);
+    prevJail.current = state.players.map(jailed);
     const forward = stamp > prevStamp.current;
     prevStamp.current = stamp;
     if (!forward) {
       scene.current?.stopDrive(); // undone
-      scene.current?.jailMatch(state.players.some((p) => p.inJail));
+      const jailAt = board && centre(board, JAIL_SPACE);
+      if (jailAt) scene.current?.jailMatch(jailAt, Math.min(jailAt.w, jailAt.h), state.players.some(jailed));
       return;
     }
 
@@ -359,8 +363,8 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         );
       }
       const jailAt = centre(board, JAIL_SPACE);
-      const entered = state.players.some((p, i) => p.inJail && !wasJailed[i]);
-      const left = state.players.some((p, i) => !p.inJail && wasJailed[i]);
+      const entered = state.players.some((p, i) => jailed(p) && !wasJailed[i]);
+      const left = state.players.some((p, i) => !jailed(p) && wasJailed[i]);
       if (jailAt && entered) sc.jail(jailAt, Math.min(jailAt.w, jailAt.h), 'enter', moveTime);
       else if (jailAt && left)
         sc.jail(
@@ -368,7 +372,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
           Math.min(jailAt.w, jailAt.h),
           'exit',
           0,
-          state.players.some((p) => p.inJail),
+          state.players.some(jailed),
         );
       return;
     }

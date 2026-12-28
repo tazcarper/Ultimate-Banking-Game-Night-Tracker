@@ -145,6 +145,8 @@ const TAKEOFF = 600;
 /** The padlock sits in the middle of the Jail square (offset so lock + shackle are centred). */
 const LOCK_Z = -0.1;
 const JAIL_DRIVE = 950;
+/** The jail's place among the corner buildings. */
+const JAIL_CORNER = 1;
 /** Unwrap `to` so that it is the closest angle (deg) to `from`. */
 const near = (from: number, to: number) => from + ((((to - from) % 360) + 540) % 360) - 180;
 
@@ -252,6 +254,9 @@ export class BoardScene {
   private now = 0;
   onStep: () => void = () => {};
   onSound?: (s: 'honk' | 'horn' | 'clank' | 'click' | 'screech') => void;
+  private cornerSize = 1;
+  /** How far the jail building has grown, 0 to 1. */
+  private jailUp = 0;
   private jailRig: { g: THREE.Group; mode: 'enter' | 'locked' | 'exit' | 'gone'; start: number; again: boolean; marks: Set<string> } | null = null;
   /** Called every few frames to pick up layout changes the app didn't re-render for. */
   provider?: () => TokenInfo[];
@@ -409,6 +414,7 @@ export class BoardScene {
 
   /** The buildings on the four corner squares. `reach` is their distance from the middle, both ways. */
   setCorners(reach: number, size: number) {
+    this.cornerSize = size;
     if (!this.corners.length)
       this.corners = [0, 1, 2, 3].map((side) => {
         const m = new THREE.Mesh(cornerModel(side), material);
@@ -838,12 +844,30 @@ export class BoardScene {
     rig.marks = new Set();
   }
 
-  /** Snap the bars to match the game without animating (after an undo). */
-  jailMatch(occupied: boolean) {
+  /** Snap the jail to match the game without animating (on loading, or after an undo). */
+  jailMatch(at: Pt, cell: number, occupied: boolean) {
     const rig = this.jailRig;
-    if (!rig) return;
-    if (!occupied && rig.mode !== 'exit') rig.mode = 'gone';
-    if (occupied && rig.mode === 'gone') rig.mode = 'locked';
+    const leaving = rig?.mode === 'exit' && !rig.again;
+    if (occupied) {
+      if (rig && rig.mode !== 'gone' && !leaving) return;
+      this.jail(at, cell, 'static');
+      this.jailUp = 1;
+    } else if (rig && !leaving) {
+      rig.mode = 'gone';
+      this.jailUp = 0;
+    }
+  }
+
+  /** The jail itself stands on its corner only while someone is inside: it grows as the bars slam and shrinks as they lift. */
+  private stepJailHouse(dt: number) {
+    const house = this.corners[JAIL_CORNER];
+    if (!house) return;
+    const rig = this.jailRig;
+    const el = rig ? (this.now - rig.start) / 1000 : 0;
+    const wanted = !!rig && (rig.mode === 'locked' || (rig.mode === 'enter' && el >= 0) || (rig.mode === 'exit' && (rig.again || el < 0.45)));
+    this.jailUp = clamp01(this.jailUp + (wanted ? dt : -dt) / 0.45);
+    house.visible = this.jailUp > 0;
+    house.scale.setScalar(this.cornerSize * Math.max(0.001, smooth(this.jailUp)));
   }
 
   private stepJail() {
@@ -1073,6 +1097,7 @@ export class BoardScene {
     for (const t of this.toks.values()) if (t !== this.drive?.tok) this.stepTok(t, dt);
     this.stepBuilds(dt);
     this.stepJail();
+    this.stepJailHouse(dt);
     this.stepParticles(dt);
     this.stepSkids(dt);
     this.stepDrive(dt, raw);
