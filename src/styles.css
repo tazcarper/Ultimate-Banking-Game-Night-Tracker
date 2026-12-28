@@ -452,13 +452,25 @@ h3 {
   gap: 10px;
   min-width: 0;
 }
-.board {
-  container-type: inline-size;
+/* The board leans back a little under the 3D layer. BoardFx sets the numbers, so both share one view. */
+.board-stage {
   position: relative;
   width: 100%;
-  max-width: min(100%, calc(100dvh - 150px));
+  max-width: min(100%, calc((100dvh - 150px) / 0.91));
   min-width: 300px;
   margin: 0 auto;
+  aspect-ratio: 1 / 0.91; /* leaning back, the board looks shorter than it is wide */
+  perspective: var(--eye, none);
+}
+.board {
+  translate: 0 0 var(--back, 0);
+  rotate: x var(--tilt, 0deg);
+  container-type: inline-size;
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin-top: -5.6%; /* centered in the shorter stage */
+  width: 100%;
   aspect-ratio: 1;
   display: grid;
   grid-template-columns: 1.35fr repeat(8, 1fr) 1.35fr;
@@ -493,17 +505,54 @@ h3 {
   transform: scale(0.94);
 }
 .cell.prop {
-  --band-h: 28%;
-  padding-top: 20%;
+  --lot: 44%;
+  padding: 0;
 }
+/* The color strip is the lot the 3D neighborhood stands on. It runs along the inner edge, so
+   buildings face outward over the rest of the tile, which is the street. */
 .cell.prop .band {
   position: absolute;
-  inset: 0 0 auto 0;
-  height: var(--band-h);
-  display: grid;
-  place-items: center;
+  inset: 0;
   background: var(--band);
-  font-size: 1.15em;
+}
+.cell-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+.cell.side-0 .band { bottom: calc(100% - var(--lot)); }
+.cell.side-1 .band { left: calc(100% - var(--lot)); }
+.cell.side-2 .band { top: calc(100% - var(--lot)); }
+.cell.side-3 .band { right: calc(100% - var(--lot)); }
+.cell.side-0 .cell-text { top: var(--lot); }
+.cell.side-1 .cell-text { right: var(--lot); }
+.cell.side-2 .cell-text { bottom: var(--lot); }
+.cell.side-3 .cell-text { left: var(--lot); }
+.deed-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+}
+/* Top tiles: the rooftops lean over the inner part of the tile, so keep text at the outer edge. */
+.cell.side-2 .cell-text {
+  justify-content: flex-start;
+  padding-top: 6px;
+}
+:is(.side-1, .side-3) .cell-price .unit {
+  display: none;
+}
+:is(.side-1, .side-3) .cell-name {
+  font-size: 0.86em;
+}
+.deed-no {
+  min-width: 1.9em;
+  padding: 0.15em 0.35em;
+  border-radius: 0.45em;
+  background: var(--band);
   font-weight: 800;
   line-height: 1;
 }
@@ -512,6 +561,7 @@ h3 {
   box-shadow: inset 0 0 0 2px var(--owner);
 }
 .cell-name {
+  font-size: 0.92em;
   font-weight: 600;
   opacity: 0.9;
 }
@@ -541,7 +591,7 @@ h3 {
   white-space: nowrap;
 }
 .side-0 .cell-houses {
-  bottom: calc(100% + 0.35em);
+  bottom: calc(100% + 1.9em); /* clear of the rooftops, which lean this way */
   left: 50%;
   translate: -50% 0;
 }
@@ -597,7 +647,7 @@ h3 {
   --shift: 14px;
 }
 .shift-up .cell-houses {
-  top: calc(-1 * var(--shift));
+  top: calc(-1 * var(--shift) - 1.6em);
   translate: 0 0;
 }
 .shift-down .cell-houses {
@@ -616,10 +666,30 @@ h3 {
     font-size: 2.6cqi;
   }
   .cell.prop {
-    --band-h: 42%;
-    padding: 42% 0 0;
+    padding: 0;
   }
-  .cell.prop .band {
+  .deed-row {
+    flex-direction: column;
+    gap: 0;
+  }
+  .cell.side-2 .cell-text {
+    padding-top: 3px;
+  }
+  .side-2 .deed-row {
+    flex-direction: row;
+    gap: 1px;
+  }
+  .side-2 .cell-price {
+    font-size: 10px;
+    letter-spacing: -0.04em;
+  }
+  .cell.prop.side-2 .deed-no:not(:only-child) {
+    min-width: 0;
+    padding: 1px;
+    font-size: 10px;
+  }
+  .deed-no {
+    padding: 1px 0.4em;
     font-size: clamp(10px, 3.2cqi, 13px);
   }
   .cell-price {
@@ -848,7 +918,7 @@ h3 {
   filter: saturate(0.6);
   transform: scale(0.95);
 }
-.picking .board-3d {
+.picking ~ .board-fx .board-3d {
   opacity: 0.35;
 }
 .board-3d {
@@ -1782,6 +1852,13 @@ h3 {
   gap: 1px;
   pointer-events: none;
 }
+/* Clear of the trees along the inner edge. */
+.special.side-1 .tokens {
+  right: 24%;
+}
+.special.side-2 .tokens {
+  bottom: 24%;
+}
 .tok {
   display: grid;
   place-items: center;
@@ -2326,9 +2403,10 @@ h3 {
 /* ---------- 3D layer ---------- */
 .board-3d {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  left: calc(-1 * var(--pad, 0px));
+  top: 0;
+  margin-top: calc(-5.6% - var(--pad, 0px));
+  width: calc(100% + 2 * var(--pad, 0px));
   display: block;
 }
 /* In 3D the DOM tokens only hold each token's place; the 3D layer draws them. */
@@ -2366,7 +2444,11 @@ h3 {
     grid-template-columns: 1fr;
   }
 }
+.lab-board .board-stage {
+  aspect-ratio: 1;
+}
 .lab-board .board {
+  margin-top: 0;
   max-width: min(100%, calc(100dvh - 90px));
 }
 .lab-status {

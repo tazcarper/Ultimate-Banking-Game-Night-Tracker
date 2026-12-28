@@ -69,7 +69,7 @@ export function Lab() {
       const sc = new BoardScene(canvas);
       sc.onStep = () => play('step');
       sc.onSound = (s) => play(s);
-      const fit = () => sc.resize(board.clientWidth, board.clientHeight);
+      const fit = () => sc.resize(board.clientWidth, board.clientHeight, { tilt: 0, spin: 0, eye: board.clientWidth, back: 0, pad: 0 }); // straight down
       fit();
       const ro = new ResizeObserver(fit);
       ro.observe(board);

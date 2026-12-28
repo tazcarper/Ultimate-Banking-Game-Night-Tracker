@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { BOARD, COLOR_HEX, DEED_BY_ID, DEED_SPACE, JAIL_SPACE } from '../data/game';
 import type { GameState } from '../engine/engine';
 import { TokenSprite, restFacing } from './TokenSprite';
-import type { BoardScene, TokenInfo } from './three/scene';
+import type { BoardScene, Lot, TokenInfo, View } from './three/scene';
 import { play } from './sound';
 
 /**
@@ -20,40 +20,76 @@ interface Point {
   h: number;
 }
 
-/**
- * Where a house builds: on the tile's house-count badge, just inside the ring of tiles.
- * Falls back to the same spot worked out from the tile when the badge isn't there (e.g. sold).
- */
+/** Board side of a space: 0 bottom, 1 left, 2 top, 3 right; and the direction out of the board from it. */
+export const sideOf = (space: number) => Math.floor(space / 9);
+const OUT = [
+  [0, 1],
+  [-1, 0],
+  [0, -1],
+  [1, 0],
+];
+/** Share of a property tile taken by the color strip, along the inner edge (--lot in the CSS). */
+const LOT = 0.44;
+/** Same, for the trees on Event and Location spaces. */
+const PARK = 0.16;
+
+/** An element's box on the flat board, in px from its top-left corner, ignoring the board's tilt. */
+function flat(board: HTMLElement, el: HTMLElement): Point {
+  let x = 0;
+  let y = 0;
+  for (let e: HTMLElement | null = el; e && e !== board; e = e.offsetParent as HTMLElement | null) {
+    x += e.offsetLeft;
+    y += e.offsetTop;
+  }
+  return { x: x + el.offsetWidth / 2, y: y + el.offsetHeight / 2, w: el.offsetWidth, h: el.offsetHeight };
+}
+
+/** Where a house builds: on the tile's house-count badge, just inside the ring of tiles. */
 function houseSpot(board: HTMLElement, space: number): Point | null {
   const c = centre(board, space);
   if (!c) return null;
-  const side = Math.floor(space / 9);
-  const [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][side] ?? [0, 0];
-  // The house stands up towards the camera, so perspective pushes it outwards; nudge it in.
-  const nudge = Math.min(c.w, c.h) * 0.12;
-  const badge = board.querySelector<HTMLElement>(`[data-houses="${space}"]`);
-  if (badge) {
-    const b = board.getBoundingClientRect();
-    const r = badge.getBoundingClientRect();
-    const x = r.left - b.left - board.clientLeft + r.width / 2;
-    const y = r.top - b.top - board.clientTop + r.height / 2;
-    return { x: x + dx * nudge, y: y + dy * nudge, w: c.w, h: c.h };
-  }
-  const reach = (dx ? c.w : c.h) / 2 + 10 + nudge;
-  return { ...c, x: c.x + dx * reach, y: c.y + dy * reach };
+  const [ox, oy] = OUT[sideOf(space)];
+  const reach = (ox ? c.w : c.h) / 2 + Math.min(c.w, c.h) * 0.4;
+  return { ...c, x: c.x - ox * reach, y: c.y - oy * reach };
 }
 
 function centre(board: HTMLElement, space: number): Point | null {
   const el = board.querySelector<HTMLElement>(`[data-space="${space}"]`);
-  if (!el) return null;
-  const b = board.getBoundingClientRect();
-  const r = el.getBoundingClientRect();
-  return {
-    x: r.left - b.left - board.clientLeft + r.width / 2,
-    y: r.top - b.top - board.clientTop + r.height / 2,
-    w: r.width,
-    h: r.height,
-  };
+  return el && flat(board, el);
+}
+
+/** Where tokens pass a space: down the street, outside the buildings. */
+function street(board: HTMLElement, space: number): Point | null {
+  const c = centre(board, space);
+  if (!c) return null;
+  const [ox, oy] = OUT[sideOf(space)];
+  const [px, py] = space % 9 ? [0, 0] : OUT[(sideOf(space) + 3) % 4]; // corners belong to two sides
+  const d = (LOT / 2) * Math.max(c.w, c.h);
+  return { ...c, x: c.x + (ox + px) * d, y: c.y + (oy + py) * d };
+}
+
+/** The color strip of every property, for its neighborhood to stand on. */
+function lots(board: HTMLElement): Lot[] {
+  return BOARD.flatMap((space, i) => {
+    const c = i % 9 ? centre(board, i) : null;
+    if (!c) return [];
+    const deed = space.kind === 'property' ? space.deed : null;
+    const strip = deed === null ? PARK : LOT;
+    const side = sideOf(i);
+    const [ox, oy] = OUT[side];
+    const [along, deep] = ox ? [c.h, c.w] : [c.w, c.h];
+    const d = (deep * (1 - strip)) / 2;
+    return [{ space: i, deed, x: c.x - ox * d, y: c.y - oy * d, along, deep: deep * LOT, turn: [0, -90, 180, 90][side] }];
+  });
+}
+
+/** The slight lean of the board. The same numbers drive the CSS transform and the 3D camera. */
+const TILT = 22;
+export function boardView(size: number, spin = 0): View {
+  const eye = size * 5;
+  // Push the board back until its near edge is as wide on screen as the space it has.
+  const back = Math.sin(TILT * (Math.PI / 180)) * (size / 2);
+  return { tilt: TILT, spin, eye, back, pad: size * 0.08 };
 }
 
 /** Spaces visited walking from `from` to `to` in the play direction (both ends included). */
@@ -105,11 +141,9 @@ const USE_3D = webglAvailable();
 
 /** Centre and diameter of each player's (invisible) token slot, for the 3D layer to aim at. */
 function tokenInfos(board: HTMLElement, state: GameState): TokenInfo[] {
-  const b = board.getBoundingClientRect();
   return state.players.map((p) => {
     const ghost = board.querySelector<HTMLElement>(`.tok[data-player="${p.id}"]`);
-    const r = ghost?.getBoundingClientRect();
-    const cell = centre(board, p.position);
+    const at = ghost ? flat(board, ghost) : street(board, p.position);
     return {
       id: p.id,
       token: p.token,
@@ -117,10 +151,10 @@ function tokenInfos(board: HTMLElement, state: GameState): TokenInfo[] {
       current: state.turn === p.id && !state.over,
       space: p.position,
       facing: restFacing(p.position),
-      x: r ? r.left - b.left - board.clientLeft + r.width / 2 : (cell?.x ?? 0),
-      y: r ? r.top - b.top - board.clientTop + r.height / 2 : (cell?.y ?? 0),
+      x: at?.x ?? 0,
+      y: at?.y ?? 0,
       size: ghost ? ghost.offsetWidth : 24,
-      visible: !p.bankrupt && !!r,
+      visible: !p.bankrupt && !!ghost,
     };
   });
 }
@@ -151,11 +185,20 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         return;
       }
       scene.current = sc;
+      if (import.meta.env.DEV) Object.assign(window, { boardScene: sc }); // for screenshots
       sc.onStep = () => play('step');
       sc.onSound = (snd) => play(snd);
       sc.provider = () => tokenInfos(board, stateRef.current);
       const fit = () => {
-        sc.resize(board.clientWidth, board.clientHeight);
+        const view = boardView(board.clientWidth, Number(board.dataset.spin ?? 0));
+        const stage = board.parentElement!;
+        stage.style.setProperty('--eye', `${view.eye}px`);
+        stage.style.setProperty('--back', `${-view.back}px`);
+        stage.style.setProperty('--tilt', `${view.tilt}deg`);
+        stage.style.setProperty('--spin', `${view.spin}deg`);
+        stage.style.setProperty('--pad', `${view.pad}px`);
+        sc.resize(board.clientWidth, board.clientHeight, view);
+        sc.setHoods(lots(board));
         sc.sync(tokenInfos(board, stateRef.current));
       };
       fit();
@@ -214,7 +257,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
 
     if (sc && board) {
       for (const m of newMoves) {
-        const pts = m.path.map((s) => centre(board, s)).filter(Boolean) as Point[];
+        const pts = m.path.map((s) => street(board, s)).filter(Boolean) as Point[];
         sc.move(m.player, pts, m.fly);
       }
       for (const d of newDrops) {

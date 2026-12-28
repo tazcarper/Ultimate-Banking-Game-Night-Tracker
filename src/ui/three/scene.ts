@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { hoodModel, parkModel } from './hoods';
 import { houseModel, jailModel, puffTexture, tokenModel } from './models';
 
 /**
- * The 3D layer over the board. A perspective camera looks straight down, sized so the
+ * The 3D layer over the board. A perspective camera looks down at the same tilt as the DOM board, so the
  * ground plane (y = 0) lines up pixel-for-pixel with the DOM board underneath: one world
  * unit is one CSS pixel, x to the right, z downwards on screen. Lifting a token towards the
  * camera makes it larger and shows its sides, which is where the depth comes from.
@@ -31,6 +32,31 @@ export interface TokenInfo {
   y: number;
   size: number;
   visible: boolean;
+}
+
+/** The color strip a neighborhood stands on. `turn` (deg) points its front outward, 0 = towards the viewer. */
+export interface Lot {
+  space: number;
+  /** null on Event and Location spaces, which get trees. */
+  deed: number | null;
+  x: number;
+  y: number;
+  /** Length along the edge of the board, and depth across it. */
+  along: number;
+  deep: number;
+  turn: number;
+}
+
+/** How the board is seen. Must match the CSS transform on `.board` (see boardView in BoardFx). */
+export interface View {
+  /** Lean back, and spin about the middle, in degrees. */
+  tilt: number;
+  spin: number;
+  /** Eye distance (the CSS perspective) and how far the board is pushed back, in px. */
+  eye: number;
+  back: number;
+  /** Extra canvas around the board, in px, so tall buildings are not cut off. */
+  pad: number;
 }
 
 export interface Pt {
@@ -168,6 +194,8 @@ export class BoardScene {
   private toks = new Map<number, Tok>();
   private particles: Particle[] = [];
   private builds: Build[] = [];
+  private hoods = new Map<number, THREE.Mesh>();
+  private viewKey = '';
   private w = 0;
   private h = 0;
   private raf = 0;
@@ -202,6 +230,7 @@ export class BoardScene {
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.radius = 4;
     this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.6;
     this.scene.add(this.sun, this.sun.target);
     const rim = new THREE.DirectionalLight('#8fb8ff', 0.6);
     rim.position.set(600, 400, 600);
@@ -212,41 +241,69 @@ export class BoardScene {
     this.ground.receiveShadow = true;
     this.scene.add(this.ground);
 
-    this.camera.up.set(0, 0, -1);
     this.loop = this.loop.bind(this);
     this.raf = requestAnimationFrame(this.loop);
   }
 
   dispose() {
     cancelAnimationFrame(this.raf);
+    for (const m of this.hoods.values()) m.geometry.dispose();
     this.renderer.dispose();
   }
 
-  resize(w: number, h: number) {
-    if (w === this.w && h === this.h) return;
+  /**
+   * Line the 3D ground plane up with the tilted DOM board. CSS perspective is a camera `eye` px in
+   * front of the page; here the board stays flat and the camera moves instead, which is the same view.
+   */
+  resize(w: number, h: number, view: View) {
+    const key = [w, h, ...Object.values(view)].join();
+    if (key === this.viewKey) return;
+    this.viewKey = key;
     this.w = w;
     this.h = h;
-    this.renderer.setSize(w, h, false);
-    const fov = 50;
-    const dist = h / 2 / Math.tan((fov / 2) * D2R);
-    this.camera.fov = fov;
-    this.camera.aspect = w / h;
-    this.camera.position.set(0, dist, 0);
-    this.camera.near = dist * 0.3;
-    this.camera.far = dist * 1.5;
-    this.camera.lookAt(0, 0, 0);
-    this.camera.updateProjectionMatrix();
+    const W = w + view.pad * 2;
+    const H = h + view.pad * 2;
+    this.renderer.setSize(W, H, false);
+    const dist = view.eye + view.back;
+    const cam = this.camera;
+    cam.fov = (2 * Math.atan(H / 2 / view.eye)) / D2R;
+    cam.aspect = W / H;
+    const tilt = view.tilt * D2R;
+    const spin = view.spin * D2R;
+    const flat = Math.sin(tilt) * dist;
+    cam.position.set(Math.sin(spin) * flat, Math.cos(tilt) * dist, Math.cos(spin) * flat);
+    cam.up.set(-Math.sin(spin), 0, -Math.cos(spin));
+    cam.near = dist * 0.4;
+    cam.far = dist * 1.6;
+    cam.lookAt(0, 0, 0);
+    cam.updateProjectionMatrix();
     this.ground.scale.set(w, h, 1);
     // Key light from the top-left, like the rest of the UI's shadows.
-    this.sun.position.set(-w * 0.35, dist * 0.9, -h * 0.5);
+    this.sun.position.set(-w * 0.5, w, -h * 0.25);
     const sc = this.sun.shadow.camera;
     sc.left = -w * 0.75;
     sc.right = w * 0.75;
     sc.top = h * 0.75;
     sc.bottom = -h * 0.75;
     sc.near = 1;
-    sc.far = dist * 2;
+    sc.far = w * 2.5;
     sc.updateProjectionMatrix();
+  }
+
+  /** Put every neighborhood on its lot. Models are built once and moved when the board resizes. */
+  setHoods(lots: Lot[]) {
+    for (const l of lots) {
+      let m = this.hoods.get(l.space);
+      if (!m) {
+        m = l.deed === null ? parkModel() : hoodModel(l.deed);
+        this.hoods.set(l.space, m);
+        this.scene.add(m);
+      }
+      m.position.set(this.wx(l.x), 0, this.wz(l.y));
+      m.rotation.y = l.turn * D2R;
+      const k = Math.min(l.along / 2, l.deep);
+      m.scale.set(l.along / 2, k, l.deep);
+    }
   }
 
   private wx = (x: number) => x - this.w / 2;
