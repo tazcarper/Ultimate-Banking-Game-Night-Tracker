@@ -2401,13 +2401,38 @@ h3 {
 }
 
 /* ---------- 3D layer ---------- */
-.board-3d {
+.board-3d,
+.board-land {
   position: absolute;
   left: calc(-1 * var(--pad, 0px));
   top: 0;
   margin-top: calc(-5.6% - var(--pad, 0px));
   width: calc(100% + 2 * var(--pad, 0px));
   display: block;
+}
+/* With the landscape painted, the board's own background is only a frame around it. */
+.landscaped .board {
+  background: none;
+  box-shadow: none;
+}
+.landscaped .board::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 17px;
+  padding: calc((100% - 26px) * 1.35 / 10.7 + 5px);
+  background: linear-gradient(145deg, #142342, #0d1830);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.landscaped .center-card {
+  width: fit-content;
+  max-width: 100%;
+  gap: 2cqi;
+  padding: 0.7em 1.2em;
+  border-radius: 1em;
+  background: rgba(9, 16, 34, 0.8);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
 }
 /* In 3D the DOM tokens only hold each token's place; the 3D layer draws them. */
 .board.three .tok {

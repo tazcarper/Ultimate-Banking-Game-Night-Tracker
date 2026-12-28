@@ -15,7 +15,7 @@ import { COLOR_HEX, DEED_BY_ID, SET_MEMBERS, type ColorSet } from '../../data/ga
  * While building: x runs along the street, y is up, and +z is the front. Sizes are relative:
  * `hoodModel` fits the result to the lot.
  */
-class Kit {
+export class Kit {
   private parts: { mesh: THREE.Mesh; color: THREE.Color }[] = [];
   constructor(readonly accent: string) {}
 
@@ -573,7 +573,7 @@ const HEIGHT = [0.75, 1.45];
 /** The skyscrapers stand above that scale, so they tower over the rest of the board. */
 const TOWERS = 4;
 
-const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
+export const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
 
 function finish(geo: THREE.BufferGeometry) {
   const mesh = new THREE.Mesh(geo, material);

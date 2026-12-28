@@ -185,7 +185,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         return;
       }
       scene.current = sc;
-      if (import.meta.env.DEV) Object.assign(window, { boardScene: sc }); // for screenshots
+      if (import.meta.env.DEV) Object.assign(window, { boardScene: sc }); // for screenshots and test clips
       sc.onStep = () => play('step');
       sc.onSound = (snd) => play(snd);
       sc.provider = () => tokenInfos(board, stateRef.current);
@@ -197,7 +197,13 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         stage.style.setProperty('--tilt', `${view.tilt}deg`);
         stage.style.setProperty('--spin', `${view.spin}deg`);
         stage.style.setProperty('--pad', `${view.pad}px`);
-        sc.resize(board.clientWidth, board.clientHeight, view);
+        const resized = sc.resize(board.clientWidth, board.clientHeight, view);
+        const land = stage.querySelector<HTMLCanvasElement>('.board-land');
+        const middle = board.querySelector<HTMLElement>('.board-center');
+        if (resized && land && middle) {
+          sc.paintLand(land, middle.offsetWidth);
+          stage.classList.add('landscaped');
+        }
         sc.setHoods(lots(board));
         sc.sync(tokenInfos(board, stateRef.current));
       };

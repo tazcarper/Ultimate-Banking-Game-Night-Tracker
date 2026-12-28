@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { hoodModel, parkModel } from './hoods';
+import { landModel } from './land';
 import { houseModel, jailModel, puffTexture, tokenModel } from './models';
 
 /**
@@ -195,6 +196,7 @@ export class BoardScene {
   private particles: Particle[] = [];
   private builds: Build[] = [];
   private hoods = new Map<number, THREE.Mesh>();
+  private landscape: THREE.Mesh | null = null;
   private viewKey = '';
   private w = 0;
   private h = 0;
@@ -248,6 +250,7 @@ export class BoardScene {
   dispose() {
     cancelAnimationFrame(this.raf);
     for (const m of this.hoods.values()) m.geometry.dispose();
+    this.landscape?.geometry.dispose();
     this.renderer.dispose();
   }
 
@@ -255,9 +258,10 @@ export class BoardScene {
    * Line the 3D ground plane up with the tilted DOM board. CSS perspective is a camera `eye` px in
    * front of the page; here the board stays flat and the camera moves instead, which is the same view.
    */
-  resize(w: number, h: number, view: View) {
+  /** Returns whether anything changed. */
+  resize(w: number, h: number, view: View): boolean {
     const key = [w, h, ...Object.values(view)].join();
-    if (key === this.viewKey) return;
+    if (key === this.viewKey) return false;
     this.viewKey = key;
     this.w = w;
     this.h = h;
@@ -288,6 +292,27 @@ export class BoardScene {
     sc.near = 1;
     sc.far = w * 2.5;
     sc.updateProjectionMatrix();
+    return true;
+  }
+
+  /**
+   * Paint the landscape onto a canvas of its own, which lies under the board's tiles, rent tags and
+   * turn panel. It holds still, so it is drawn once per size and costs nothing per frame.
+   */
+  paintLand(canvas: HTMLCanvasElement, inner: number) {
+    this.landscape ??= landModel();
+    this.landscape.scale.setScalar(inner / 2);
+    const away = [...this.scene.children].filter((o) => o.visible && !(o as THREE.Light).isLight);
+    away.forEach((o) => (o.visible = false));
+    this.scene.add(this.landscape);
+    this.renderer.render(this.scene, this.camera);
+    const src = this.renderer.domElement;
+    canvas.width = src.width;
+    canvas.height = src.height;
+    canvas.getContext('2d')!.drawImage(src, 0, 0);
+    this.scene.remove(this.landscape);
+    away.forEach((o) => (o.visible = true));
+    this.renderer.render(this.scene, this.camera);
   }
 
   /** Put every neighborhood on its lot. Models are built once and moved when the board resizes. */

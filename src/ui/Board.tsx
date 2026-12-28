@@ -81,6 +81,7 @@ export function Board({
   const fx = useBoardFx(state, stamp, el);
   return (
     <div className="board-stage">
+      {!bare && <canvas className="board-land" aria-hidden />}
       <div
         className={`board ${picking ? 'picking' : ''} ${picking?.focused ? 'focused' : ''} ${fx.three ? 'three' : ''}`}
         ref={setEl}
