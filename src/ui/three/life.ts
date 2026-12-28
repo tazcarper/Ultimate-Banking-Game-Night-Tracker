@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Kit, material } from './hoods';
 import { LEVEL, heightAt, noise } from './land';
+import { shimmer } from './land-paint';
 import * as models from './life-models';
 import type { Rig } from './life-models';
 import * as motion from './life-motion';
@@ -807,8 +808,8 @@ export class LifeLayer {
   private slow = { frames: 0, time: 0 };
   private shown = true;
 
-  /** `terrain` catches shadows, and `whole` (the terrain with its trees) hides what is behind it. */
-  constructor(canvas: HTMLCanvasElement, terrain: THREE.BufferGeometry, whole: THREE.BufferGeometry) {
+  /** `lake` gets moving light, `terrain` catches shadows, and `whole` (the terrain with its trees) hides what is behind it. */
+  constructor(canvas: HTMLCanvasElement, terrain: THREE.BufferGeometry, whole: THREE.BufferGeometry, lake: THREE.BufferGeometry) {
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
     this.renderer.shadowMap.enabled = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -817,7 +818,9 @@ export class LifeLayer {
     hide.renderOrder = -1;
     const shade = new THREE.Mesh(terrain, new THREE.ShadowMaterial({ opacity: 0.2, depthWrite: false }));
     shade.receiveShadow = true;
-    this.land.add(hide, shade);
+    const light = new THREE.Mesh(lake, shimmer());
+    light.renderOrder = 1;
+    this.land.add(hide, shade, light);
     this.sun.castShadow = true;
     this.sun.position.set(-0.5, 1, -0.25);
     this.sun.shadow.mapSize.set(1024, 1024);

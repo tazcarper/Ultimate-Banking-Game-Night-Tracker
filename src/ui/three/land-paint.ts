@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { wind } from './surfaces';
 
 /**
  * Paints the landscape's ground: grass, rock, snow, sand, crops, streets and water. The fine grain is worked out
@@ -180,7 +181,9 @@ export class GroundPaint {
 
     this.material = new THREE.MeshStandardMaterial({ map: this.color.texture, normalMap: this.bumps.texture, normalMapType: THREE.ObjectSpaceNormalMap });
     this.material.onBeforeCompile = (shader) => {
+      shader.uniforms.uWind = wind;
       shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uWind;')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = texture2D(normalMap, vNormalMapUv).a;')
         .replace(
           '#include <opaque_fragment>',
@@ -188,9 +191,12 @@ export class GroundPaint {
           float mirror = smoothstep(0.5, 0.2, roughnessFactor);
           if (mirror > 0.0) {
             vec3 eye = normalize(vViewPosition);
-            vec3 up = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
+            // Ripples that travel, on top of the painted ones.
+            vec2 p = vMapUv * 620.0;
+            vec3 rippled = normalize(normal + 0.045 * vec3(sin(p.x * 0.8 + p.y * 0.5 + uWind * 1.7) + sin(p.x * -0.4 + p.y * 1.3 - uWind * 2.1), 0.0, sin(p.y * 0.9 - p.x * 0.3 + uWind * 1.4)));
+            vec3 up = inverseTransformDirection(reflect(-eye, rippled), viewMatrix);
             vec3 sky = mix(vec3(0.62, 0.74, 0.82), vec3(0.16, 0.36, 0.66), clamp(up.y * 1.1, 0.0, 1.0));
-            outgoingLight = mix(outgoingLight, sky, mirror * (0.05 + 0.75 * pow(1.0 - clamp(dot(normal, eye), 0.0, 1.0), 4.0)));
+            outgoingLight = mix(outgoingLight, sky, mirror * (0.05 + 0.75 * pow(1.0 - clamp(dot(rippled, eye), 0.0, 1.0), 4.0)));
           }
           #include <opaque_fragment>`,
         );
@@ -227,22 +233,37 @@ export class GroundPaint {
   }
 }
 
-/** City towers: rows of windows drawn onto plain boxes, melting into an even tone when they get too small to see. */
-export const towerMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 });
-towerMaterial.onBeforeCompile = (shader) => {
-  shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vSpot, vSide;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position;\nvSide = normal;');
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot, vSide;').replace(
-    '#include <color_fragment>',
-    `#include <color_fragment>
-    if (abs(vSide.y) < 0.5) {
-      vec2 at = vec2(abs(vSide.x) > 0.5 ? vSpot.z : vSpot.x, vSpot.y) / vec2(0.0075, 0.0105);
-      vec2 soft = fwidth(at);
-      vec2 pane = smoothstep(vec2(0.18) - soft, vec2(0.18) + soft, abs(fract(at) - 0.5)) ;
-      float glass = (1.0 - pane.x * 0.75) * (1.0 - smoothstep(0.3 - soft.y, 0.3 + soft.y, abs(fract(at.y) - 0.5)));
-      glass = mix(glass, 0.45, clamp(max(soft.x, soft.y) * 1.3 - 0.4, 0.0, 1.0));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.075, 0.11), glass * 0.85);
-    }`,
-  );
-};
+/**
+ * Moving light on the lake, for life.ts to lay over the still picture: thin bright lines that drift and break up, and a
+ * line of foam that comes and goes along the shore. It is drawn on `terrain`, which needs its `lie`.
+ */
+export function shimmer(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+    uniforms: { uWind: wind },
+    vertexShader: `
+      attribute vec4 lie;
+      varying vec2 vAt;
+      varying float vDepth;
+      void main() { vAt = position.xz; vDepth = lie.x; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      varying vec2 vAt;
+      varying float vDepth;
+      uniform float uWind;
+      ${NOISE}
+      void main() {
+        vec2 p = vAt * vec2(34.0, 58.0);
+        float t = uWind * 0.32;
+        float a = noise(p + vec2(t, t * 0.7)), b = noise(TURN * p * 1.35 - vec2(t * 0.8, -t));
+        float net = pow(1.0 - abs(a - b), 14.0) * smoothstep(0.45, 0.75, noise(vAt * 9.0 + t * 0.25));
+        float shore = vDepth + (noise(vAt * 40.0) - 0.5) * 0.02;
+        float lap = 0.014 + 0.011 * sin(uWind * 0.8 + noise(vAt * 7.0) * 9.0);
+        float foam = exp(-pow((shore - lap) / 0.005, 2.0)) * smoothstep(0.35, 0.65, noise(vAt * 90.0 + t));
+        gl_FragColor = vec4(vec3(0.9, 0.97, 1.0), clamp(net * 0.15 * smoothstep(0.02, 0.1, vDepth) + foam * 0.5, 0.0, 0.6));
+      }`,
+  });
+}

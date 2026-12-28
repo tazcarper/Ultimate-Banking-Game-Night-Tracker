@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Kit, material } from './hoods';
-import { GroundPaint, towerMaterial } from './land-paint';
+import { GroundPaint } from './land-paint';
 import { grow, type Plant } from './land-plants';
 
 /**
@@ -315,7 +315,8 @@ function plant(tries: number): Plant[] {
 
 /** What people have built: chalets, the lift, the mill, the lighthouse and the bridge. */
 function buildings(): THREE.BufferGeometry {
-  const k = new Kit('#1c64d9');
+  const k = new Kit('#1c64d9', 7);
+  k.paint({ '#8a5a34': 'wood', '#7d5140': 'brick', '#8a5f49': 'brick', '#544b45': 'ribs' });
   const on = (x: number, z: number, fn: (y: number) => void) => fn(heightAt(x, z));
   // Alpine: chalets at the foot of the run, and a chairlift up it.
   for (const [x, z] of [[0.56, -0.02], [0.44, -0.1], [0.36, -0.2]])
@@ -375,7 +376,7 @@ function buildings(): THREE.BufferGeometry {
   return k.merge();
 }
 function towers(): THREE.BufferGeometry {
-  const k = new Kit('#1c64d9');
+  const k = new Kit('#1c64d9', 5);
   for (const [i, [x, z, h, s]] of TOWERS.entries()) {
     const y = heightAt(x, z) - 0.004;
     const c = ['#6d89ab', '#c3c8cc', '#4f6d94', '#b7a995', '#8fa3b5'][i % 5];
@@ -383,7 +384,7 @@ function towers(): THREE.BufferGeometry {
     const steps = h > 0.13 ? [[1, 0.62], [0.78, 0.28], [0.52, 0.1]] : [[1, 1]];
     let from = y;
     for (const [wide, part] of steps) {
-      k.box(s * wide, h * part, s * wide, c, x, from, z);
+      k.box(s * wide, h * part, s * wide, c, x, from, z, 'curtain');
       from += h * part;
     }
     const top = s * steps[steps.length - 1][0];
@@ -395,7 +396,7 @@ function towers(): THREE.BufferGeometry {
 
 /** The landscape, 2 units across, and simpler shapes of it for life.ts to hide things behind and cast shadows on. */
 export interface Land extends THREE.Group {
-  userData: { terrain: THREE.BufferGeometry; whole: THREE.BufferGeometry; dispose: () => void };
+  userData: { terrain: THREE.BufferGeometry; whole: THREE.BufferGeometry; lake: THREE.BufferGeometry; dispose: () => void };
 }
 /** `light` is for small boards: fewer trees and larger triangles, which don't show at that size, so a phone keeps up. */
 export function landModel(renderer: THREE.WebGLRenderer, light = false): Land {
@@ -410,7 +411,7 @@ export function landModel(renderer: THREE.WebGLRenderer, light = false): Land {
   };
   add(new THREE.Mesh(ground, paint.material));
   add(new THREE.Mesh(built, material));
-  add(new THREE.Mesh(tall, towerMaterial));
+  add(new THREE.Mesh(tall, material));
   const { meshes, stand } = grow(plants);
   meshes.forEach(add);
   for (const m of meshes) if (m.name === 'bush') m.castShadow = false; // too low to throw one worth the cost
@@ -418,11 +419,20 @@ export function landModel(renderer: THREE.WebGLRenderer, light = false): Land {
   const terrainLite = new THREE.BufferGeometry();
   for (const name of ['position', 'normal', 'color']) terrainLite.setAttribute(name, ground.getAttribute(name));
   terrainLite.setIndex(squares(2));
-  const whole = mergeGeometries([terrainLite.toNonIndexed(), built, tall, stand]);
+  const bare = [terrainLite.toNonIndexed(), built, tall, stand].map((g) => new THREE.BufferGeometry().setAttribute('position', g.getAttribute('position')));
+  const whole = mergeGeometries(bare);
+  // Only the squares with water in them, for the light that plays on the lake.
+  const lake = new THREE.BufferGeometry();
+  for (const name of ['position', 'lie']) lake.setAttribute(name, ground.getAttribute(name));
+  const index = squares(2);
+  const depth = ground.getAttribute('lie');
+  const wetOnes: number[] = [];
+  for (let i = 0; i < index.length; i += 3) if (index.slice(i, i + 3).some((v) => depth.getX(v) > -0.01)) wetOnes.push(...index.slice(i, i + 3));
+  lake.setIndex(wetOnes);
   const dispose = () => {
     paint.dispose();
-    for (const g of [ground, built, tall, terrainLite, whole, stand, ...meshes.map((m) => m.geometry)]) g.dispose();
+    for (const g of [ground, built, tall, terrainLite, lake, whole, stand, ...meshes.map((m) => m.geometry)]) g.dispose();
     meshes.forEach((m) => m.dispose());
   };
-  return Object.assign(root, { userData: { terrain: terrainLite, whole, dispose } });
+  return Object.assign(root, { userData: { terrain: terrainLite, whole, lake, dispose } });
 }

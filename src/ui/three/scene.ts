@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { hoodModel, material, parkModel } from './hoods';
+import { dressUp, wind } from './surfaces';
 import { FAR_FOG, SKY, LAP, Scenery, StreetDrive, at as roadAt, cornerModel, driveMs, routeTo, type Home, type TokenKind } from './drive';
 import type { Sfx } from '../sound';
 import { PACE, TRAVEL } from '../speed';
@@ -378,7 +379,7 @@ export class BoardScene {
   enliven(canvas: HTMLCanvasElement, inner: number) {
     if (!this.landscape || !this.view) return;
     try {
-      this.alive ??= new LifeLayer(canvas, this.landscape.userData.terrain, this.landscape.userData.whole);
+      this.alive ??= new LifeLayer(canvas, this.landscape.userData.terrain, this.landscape.userData.whole, this.landscape.userData.lake);
     } catch {
       return; // no second WebGL context: the landscape simply holds still
     }
@@ -443,7 +444,7 @@ export class BoardScene {
     if (step >= 1) return material;
     let m = this.faint.get(step);
     if (!m) {
-      m = material.clone();
+      m = dressUp(material.clone());
       m.transparent = true;
       m.opacity = step;
       this.faint.set(step, m);
@@ -1066,6 +1067,8 @@ export class BoardScene {
     const dt = this.paused ? 0 : real * this.timeScale * pace;
     this.now += dt * 1000;
     if (!this.w) return;
+    wind.value += this.paused ? 0 : real;
+    this.stepChimneys(dt);
     if (this.provider && this.frame++ % 6 === 0) this.sync(this.provider());
     for (const t of this.toks.values()) if (t !== this.drive?.tok) this.stepTok(t, dt);
     this.stepBuilds(dt);
@@ -1076,6 +1079,21 @@ export class BoardScene {
     if (this.intro && !this.intro.show.step(dt)) this.stopIntro();
     this.alive?.step(this.paused ? 0 : real, this.camera, this.landscape?.parent ? this.landscape : null, this.drive?.run.near ?? 0, raw);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** A wisp of smoke now and then, from one chimney at a time. */
+  private smoke = 2;
+  private stepChimneys(dt: number) {
+    if ((this.smoke -= dt) > 0 || this.sliding || this.drive || this.intro) return;
+    this.smoke = 0.55;
+    const homes = [...this.hoods.values()].filter((m) => m.userData.vents?.length);
+    if (!homes.length) return;
+    // The same hearth burns for a while, then another.
+    const home = homes[Math.floor(this.now / 9000) % homes.length];
+    const vents = home.userData.vents as THREE.Vector3[];
+    const at = home.localToWorld(vents[Math.floor(this.now / 4500) % vents.length].clone());
+    const size = home.scale.x * 0.045;
+    this.puff(at.x, at.y, at.z, { n: 1, size, spread: size * 0.3, up: size * 3, life: 2.2, opacity: 0.4 });
   }
 
   private stepTok(t: Tok, dt: number) {

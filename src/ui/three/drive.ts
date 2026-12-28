@@ -3,6 +3,8 @@ import { PACE, TRAVEL } from '../speed';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BOARD, COLOR_HEX, DEED_BY_ID } from '../../data/game';
 import { Kit } from './hoods';
+import { grow, type Plant } from './land-plants';
+import { grain } from './surfaces';
 
 /**
  * The street-level drive: the camera swoops from the normal view down to the kerb, follows the
@@ -128,6 +130,8 @@ export class Scenery {
     let m = this.mats.get(color);
     if (!m) {
       m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, transparent: true });
+      const [size, amount] = ({ '#8ab865': [60, 0.3], '#4a505c': [40, 0.2], '#d5cfc2': [16, 0.16] } as Record<string, [number, number]>)[color] ?? [0, 0];
+      if (size) grain(m, size, amount);
       this.mats.set(color, m);
       this.fades.push(m);
     }
@@ -160,9 +164,14 @@ export class Scenery {
     m.rotation.x = -QUARTER;
     return m;
   }
+  private bushes: Plant[] = [];
   private bush(x: number, z: number, r: number, color: string) {
-    this.put(new THREE.SphereGeometry(r, 10, 8), color, x, r * 0.55, z);
-    this.put(new THREE.SphereGeometry(r * 0.7, 10, 8), color, x + r * 0.9, r * 0.4, z + r * 0.2);
+    const turn = this.parent.rotation.y;
+    for (const [dx, dz, s] of [[0, 0, 2.3], [r * 1.05, r * 0.25, 1.7], [-r * 0.8, r * 0.3, 1.4]]) {
+      const at = new THREE.Vector3(x + dx, 0, z + dz).applyAxisAngle(UP, turn);
+      const n = this.bushes.length;
+      this.bushes.push({ type: 'bush', x: at.x, y: 0, z: at.z, size: r * s, color, turn: rand(n) * 6, tone: 0.85 + rand(n + 7) * 0.3 });
+    }
   }
   private lamp(x: number, z: number, h: number, banner?: string) {
     this.put(new THREE.CylinderGeometry(h * 0.012, h * 0.02, h, 8), '#2b3140', x, h / 2, z);
@@ -219,7 +228,7 @@ export class Scenery {
         this.put(new THREE.BoxGeometry(14, 4, 0.8), '#a8703f', x - 14, 7, z);
         for (const s of [-5, 5]) this.put(new THREE.BoxGeometry(1, 4, 3), '#2b3140', x - 14 + s, 2, z + 2);
       }
-      this.bush(x + 4, z + 1, 2.6, '#4f8a45');
+      this.bush(x + 4, z + 1, 2.6, '#4b7336');
     }
 
     this.parent = this.root;
@@ -262,6 +271,18 @@ export class Scenery {
       }
     this.root.add(this.sky, this.lowClouds);
     this.settle();
+    // The bushes, in a skin of their own that can fade in with the rest.
+    const { meshes, stand } = grow(this.bushes);
+    stand.dispose();
+    for (const m of meshes) {
+      const skin = m.material as THREE.MeshStandardMaterial;
+      const own = skin.clone();
+      own.onBeforeCompile = skin.onBeforeCompile;
+      m.material = own;
+      m.castShadow = m.receiveShadow = true;
+      this.fades.push(own);
+      this.root.add(m);
+    }
     this.root.visible = false;
     // Puffs of dust, spray, vapor or rotor wash.
     for (let i = 0; i < 18; i++) {
@@ -277,8 +298,8 @@ export class Scenery {
     const edge = W / 2;
     for (let i = -5; i < 6; i++) {
       const n = i + side * 23;
-      this.bush(i * 97 + rand(n) * 40, edge + 92 + rand(n + 50) * 26, 7 + rand(n + 9) * 4, i % 2 ? '#3f7f45' : '#5c9a4d');
-      if (Math.abs(i) < 4) this.bush(i * 151 + rand(n + 20) * 60, edge + 178, 9 + rand(n + 3) * 4, '#356b3b');
+      this.bush(i * 97 + rand(n) * 40, edge + 92 + rand(n + 50) * 26, 7 + rand(n + 9) * 4, i % 2 ? '#41682f' : '#587f38');
+      if (Math.abs(i) < 4) this.bush(i * 151 + rand(n + 20) * 60, edge + 178, 9 + rand(n + 3) * 4, '#3a5f2f');
     }
     // A low rail fence, streaking past below the token.
     const reach = edge + 66;
@@ -655,6 +676,8 @@ export class StreetDrive {
 /** What stands on each corner square, front towards +z. Side 0 GO, 1 Jail, 2 Free Parking, 3 Go to Jail. */
 export function cornerModel(side: number): THREE.BufferGeometry {
   const k = new Kit(['#d8372f', '#f39a1f', '#2f7fd8', '#2456c8'][side]);
+  k.wall = 'brick';
+  k.paint({ '#a9a59b': 'stone', '#959187': 'stone', '#d9d4c8': 'stucco', '#b9b3a5': 'stucco', '#8d9296': 'metal' });
   if (side === 0) {
     // A starting arch with checkered trim and flags.
     for (const x of [-0.46, 0.46]) {
