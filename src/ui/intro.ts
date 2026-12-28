@@ -2,7 +2,7 @@
  * The entrance a new game makes once the players are chosen. This part decides whether to play it, and
  * holds the page back until the 3D scene is ready; `three/intro.ts` is the show itself.
  */
-const WAIT_MS = 8000;
+const WAIT_MS = 15000;
 let armed = false;
 let timer = 0;
 

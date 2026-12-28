@@ -846,6 +846,15 @@ export class LifeLayer {
     this.owed = 0;
   }
 
+  /** Have the graphics card prepare everything, so that the first picture is quick. */
+  async prepare(camera: THREE.Camera) {
+    await this.renderer.compileAsync(this.scene, camera);
+    this.renderer.render(this.scene, camera);
+  }
+  get canvas() {
+    return this.renderer.domElement;
+  }
+
   /** `street` is the landscape in the main scene while a drive shows it: life carries on over there. */
   step(dt: number, camera: THREE.Camera, street: THREE.Object3D | null, near: number, real = 0) {
     const { root } = this.life;

@@ -20,6 +20,8 @@ export interface IntroStage {
   /** Every piece, in turn order. */
   tokens: () => { root: THREE.Object3D; lift: THREE.Object3D; ring: THREE.Object3D; size: number; land: () => void }[];
   sound: (s: Sfx) => void;
+  /** The island and its clouds, one unit across. The entrance uses it up. */
+  island: Island;
   /** Board size, eye distance and distance pushed back, in px, and the lean in degrees. */
   w: number;
   eye: number;
@@ -114,7 +116,9 @@ export class Intro {
     stage.classList.add('on-street');
 
     s.scene.add(s.land, this.props);
-    this.island = new Island(this.props, w);
+    this.island = s.island;
+    this.island.root.scale.setScalar(w);
+    this.props.add(this.island.root);
   }
 
   /** Move on by `dt` seconds. Returns false when the entrance is over. */
@@ -133,12 +137,7 @@ export class Intro {
     const { s } = this;
     s.land.removeFromParent();
     this.props.removeFromParent();
-    this.props.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh && !(o as THREE.Sprite).isSprite) return;
-      if (m.isMesh) m.geometry.dispose();
-      [m.material].flat().forEach((x) => x.dispose());
-    });
+    this.island.dispose();
     s.camera.clearViewOffset();
     for (const el of [this.canvas, this.sky]) for (const k of ['left', 'top', 'right', 'bottom', 'margin', 'width', 'height', 'opacity', 'background']) el.style.removeProperty(k);
     this.stage.classList.remove('on-street');
@@ -266,15 +265,18 @@ export class Intro {
 }
 
 // -------------------------------------------------------------------- island and clouds
-class Island {
+/** What the board floats on and in, made for a board one unit across. */
+export class Island {
+  readonly root = new THREE.Group();
   private clouds: { s: THREE.Sprite; a: number; x: number; y: number; z: number; drift: number }[] = [];
 
-  constructor(props: THREE.Group, private w: number) {
+  constructor() {
+    const props = this.root;
     props.add(this.rock());
     // The page's tiles can't hide what is below them in 3D, so an unseen sheet does it for them.
-    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.994, w * 0.994), new THREE.MeshBasicMaterial({ colorWrite: false }));
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.994, 0.994), new THREE.MeshBasicMaterial({ colorWrite: false }));
     sheet.rotation.x = -Math.PI / 2;
-    sheet.position.y = -0.5;
+    sheet.position.y = -0.0006;
     sheet.renderOrder = -1;
     props.add(sheet);
     const puffs = cloudTexture();
@@ -283,9 +285,9 @@ class Island {
       for (let i = 0; i < n; i++) {
         const r = (k: number) => rand(seed * 17 + i * 3.1 + k) - 0.5;
         const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffs, transparent: true, depthWrite: false, fog: false, rotation: r(5) * 6, color: y < -0.2 ? '#eef4fb' : '#ffffff' }));
-        s.scale.setScalar(size * w * (0.7 + rand(seed + i * 7.7) * 0.7));
+        s.scale.setScalar(size * (0.7 + rand(seed + i * 7.7) * 0.7));
         props.add(s);
-        this.clouds.push({ s, a: 0.55 + rand(seed + i) * 0.35, x: (x + r(1) * size * 1.7) * w, y: (y + r(2) * size * 0.35) * w, z: (z + r(3) * size * 1.7) * w, drift: (0.01 + rand(seed + 3) * 0.02) * w });
+        this.clouds.push({ s, a: 0.55 + rand(seed + i) * 0.35, x: x + r(1) * size * 1.7, y: y + r(2) * size * 0.35, z: z + r(3) * size * 1.7, drift: 0.01 + rand(seed + 3) * 0.02 });
       }
     };
     for (let i = 0; i < 22; i++) {
@@ -306,7 +308,6 @@ class Island {
 
   /** The island's underside. It narrows all the way down, so the board always covers what it should. */
   private rock() {
-    const { w } = this;
     const around = 72;
     const rings = [[0.497, 0], [0.497, -0.022], [0.47, -0.05], [0.41, -0.11], [0.32, -0.19], [0.2, -0.29], [0.07, -0.42], [0.0, -0.47]];
     const pos: number[] = [];
@@ -319,7 +320,7 @@ class Island {
       const square = half / Math.max(Math.abs(c), Math.abs(s));
       const rough = r < 2 ? 1 : 0.86 + rand((i % around) * 3.7 + r * 11) * 0.22;
       const d = lerp(square, half, Math.min(1, r / 5)) * rough;
-      return [c * d * w, (y - (r > 1 ? rand((i % around) + r * 31) * 0.035 : 0)) * w, s * d * w];
+      return [c * d, y - (r > 1 ? rand((i % around) + r * 31) * 0.035 : 0), s * d];
     };
     const colors = ['#1b2c55', '#6fa04f', '#8a6a48', '#7a5c42', '#6b5140', '#5c4738', '#4c3b31'].map((c) => new THREE.Color(c));
     for (let r = 0; r + 1 < rings.length; r++)
@@ -337,11 +338,21 @@ class Island {
     return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }));
   }
 
+  dispose() {
+    this.root.removeFromParent();
+    this.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) m.geometry.dispose();
+      if (m.isMesh || (o as THREE.Sprite).isSprite) [m.material].flat().forEach((x) => x.dispose());
+    });
+  }
+
   frame(t: number, day: number, camera: THREE.Camera) {
+    const eye = this.root.worldToLocal(camera.position.clone());
     for (const c of this.clouds) {
       c.s.position.set(c.x + c.drift * t, c.y, c.z);
       // Thin out just in front of the lens, so flying through is soft.
-      const far = c.s.position.distanceTo(camera.position) / this.w;
+      const far = c.s.position.distanceTo(eye);
       c.s.material.opacity = c.a * day * clamp01((far - 0.03) / 0.16);
       c.s.visible = c.s.material.opacity > 0.01;
     }
