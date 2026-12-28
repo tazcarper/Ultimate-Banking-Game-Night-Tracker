@@ -3,6 +3,7 @@ import { COLOR_HEX, DEED_BY_ID, GO_SALARY, JAIL_FEE, spaceName } from '../data/g
 import { can, netWorth, ownedBy, standings, type Action, type GameState } from '../engine/engine';
 import { Sheet, money, tokenIcon } from './common';
 import { isMuted, setMuted } from './sound';
+import { SPEEDS, setAnimationSpeed, useAnimationSpeed } from './speed';
 import { navigate } from './router';
 import type { SyncStatus } from './store';
 import { startNewGame } from './newGame';
@@ -175,6 +176,7 @@ export function MenuSheet({
     else setDraft(name);
   };
   const [muted, setM] = useState(isMuted());
+  const speed = useAnimationSpeed();
   const [confirm, setConfirm] = useState(false);
   return (
     <Sheet title="Menu" onClose={onClose}>
@@ -189,6 +191,22 @@ export function MenuSheet({
         <label htmlFor="rename">Game name</label>
         <input id="rename" value={draft} maxLength={60} onChange={(e) => setDraft(e.target.value)} onBlur={saveName} autoComplete="off" />
       </form>
+      <div className="speed">
+        <label htmlFor="speed">Animation speed</label>
+        <output htmlFor="speed">{speed === 1 ? 'Normal' : `${speed}×`}</output>
+        <input
+          id="speed"
+          type="range"
+          min={0}
+          max={SPEEDS.length - 1}
+          step={1}
+          value={SPEEDS.indexOf(speed)}
+          aria-valuetext={speed === 1 ? 'Normal' : `${speed} times normal`}
+          onChange={(e) => setAnimationSpeed(SPEEDS[+e.target.value])}
+        />
+        <span aria-hidden>Slower</span>
+        <span aria-hidden>Faster</span>
+      </div>
       <div className="actions">
         <button
           className="btn secondary"

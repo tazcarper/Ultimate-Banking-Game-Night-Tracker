@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PACE, TRAVEL } from '../speed';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BOARD, COLOR_HEX, DEED_BY_ID } from '../../data/game';
 import { Kit } from './hoods';
@@ -323,9 +324,7 @@ export interface Rest {
 }
 
 /** Pace of the whole sequence. Its timings are written for 1. */
-const TEMPO = 1.875;
-/** The token's own trip along the street runs this much faster again than the camera's moves. */
-const TRAVEL = 4 / 3;
+const TEMPO = 1.25 * PACE;
 /** However far it goes, the token is under way for at most this long (before `TRAVEL`). */
 const LONGEST = 9;
 

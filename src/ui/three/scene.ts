@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { hoodModel, material, parkModel } from './hoods';
 import { FAR_FOG, SKY, LAP, Scenery, StreetDrive, at as roadAt, cornerModel, driveMs, routeTo, type Home, type TokenKind } from './drive';
+import { PACE, TRAVEL } from '../speed';
 import { landModel } from './land';
 import { LifeLayer } from './life';
 import { houseModel, jailModel, puffTexture, tokenModel } from './models';
@@ -251,7 +252,7 @@ export class BoardScene {
   /** Called every few frames to pick up layout changes the app didn't re-render for. */
   provider?: () => TokenInfo[];
   private frame = 0;
-  /** Playback speed (1 = normal) and pause, for reviewing animations. */
+  /** Playback speed (1 = normal): the player's choice, or the Animation Lab's. And pause, for the Lab. */
   timeScale = 1;
   paused = false;
   /** Current scene time in ms; delays passed to build/jail are in scene time. */
@@ -532,11 +533,11 @@ export class BoardScene {
     return !!this.toks.get(id)?.trip || this.drive?.tok.info.id === id;
   }
 
-  /** Time the trip will take, so other effects can wait for it. */
+  /** Time the trip will take on the scene's clock, so other effects can wait for it. */
   static tripMs(steps: number, fly: boolean, token: string) {
     const ground = token === 'car' || token === 'ship';
-    if (fly) return ground ? 260 + JAIL_DRIVE + 320 : 1000;
-    return 260 + Math.min(1900, 380 + steps * 62) + (token === 'jet' ? CIRCLE + ROLL + TAKEOFF : 0) + (token === 'car' ? BURNOUT - 260 : 0) + 320;
+    if (fly) return ground ? 260 + JAIL_DRIVE / TRAVEL + 320 : 480 + 520 / TRAVEL;
+    return 260 + Math.min(1900, 380 + steps * 62) / TRAVEL + (token === 'jet' ? CIRCLE + ROLL + TAKEOFF : 0) + (token === 'car' ? BURNOUT - 260 : 0) + 320;
   }
 
   // ---------------------------------------------------------------- street-level drive
@@ -1004,7 +1005,9 @@ export class BoardScene {
     const raw = (now - this.last) / 1000;
     const real = Math.min(0.05, raw);
     this.last = now;
-    const dt = this.paused ? 0 : real * this.timeScale;
+    // Trips are written at a gentler pace than they play.
+    const pace = [...this.toks.values()].some((t) => t.trip) ? PACE : 1;
+    const dt = this.paused ? 0 : real * this.timeScale * pace;
     this.now += dt * 1000;
     if (!this.w) return;
     if (this.provider && this.frame++ % 6 === 0) this.sync(this.provider());
@@ -1014,7 +1017,7 @@ export class BoardScene {
     this.stepParticles(dt);
     this.stepSkids(dt);
     this.stepDrive(dt, raw);
-    this.alive?.step(dt, this.camera, this.landscape?.parent ? this.landscape : null, this.drive?.run.near ?? 0, raw);
+    this.alive?.step(this.paused ? 0 : real, this.camera, this.landscape?.parent ? this.landscape : null, this.drive?.run.near ?? 0, raw);
     this.renderer.render(this.scene, this.camera);
   }
 
