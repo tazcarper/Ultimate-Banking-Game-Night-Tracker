@@ -204,7 +204,7 @@ export function dressUp<M extends THREE.MeshStandardMaterial>(m: M): M {
             float blind = step(uv.y, 1.0) * smoothstep(0.02, 0.0, 0.45 + fract(vWear.w * 7.3) * 0.5 - uv.y);
             inside = mix(inside, vColor.rgb * vec3(0.95, 0.72, 0.42) * (0.65 + 0.35 * uv.y), lit);
             inside = mix(inside, vec3(0.62, 0.57, 0.48) * (0.35 + 0.4 * lit), blind * 0.8);
-            inside *= 1.0 + 0.9 * cosy * lit;
+            inside *= mix(vec3(1.0), vec3(1.85, 1.35, 0.72), cosy * lit);
             shine = 0.34 - (0.2 + 0.08 * cosy) * lit;
           } else if (surface == S_CURTAIN) {
             // Every pane of a tower hangs a hair out of line, so each mirrors its own bit of sky.
