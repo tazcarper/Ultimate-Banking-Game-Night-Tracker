@@ -278,6 +278,38 @@ h3 {
 }
 
 /* ---------- Players ---------- */
+.scoreboard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.score-order {
+  align-self: flex-start;
+  display: flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.score-order button {
+  position: relative;
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 650;
+  line-height: 1.25;
+  color: var(--muted);
+}
+/* Slim to look at, a full finger tall to tap. */
+.score-order button::after {
+  content: '';
+  position: absolute;
+  inset: -8px 0;
+}
+.score-order button[aria-pressed='true'] {
+  background: var(--gold);
+  color: #0b1220;
+}
 /* Tiles grow into the space the board leaves free, up to about 1.7 times their base area on a laptop.
    --u is the tile's scale (1px on a 190 x 110 tile); everything inside a tile is sized with it. */
 .players {
@@ -304,7 +336,7 @@ h3 {
   .players.n3 {
     --fit: 1;
   }
-  .players.n3 .player-sub .worth,
+  .players.n3.by-turns .player-sub .worth,
   .players.n3 .rank {
     display: none;
   }
@@ -318,6 +350,11 @@ h3 {
   }
 }
 @media (min-width: 1000px) {
+  .scoreboard {
+    position: sticky;
+    top: 12px;
+    gap: 12px;
+  }
   .players,
   .players.n3,
   .players.n4 {
@@ -327,8 +364,6 @@ h3 {
     --free: calc(100dvh - 74px);
     --tile-w: var(--side);
     --tile-h: clamp(110px, (var(--free) - (var(--rows) - 1) * var(--gap)) / var(--rows) * 0.822, 206px);
-    position: sticky;
-    top: 12px;
   }
   .players.n3 {
     --rows: 3;
