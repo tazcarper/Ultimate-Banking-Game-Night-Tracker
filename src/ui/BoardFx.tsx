@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { BOARD, COLOR_HEX, DEED_BY_ID, DEED_SPACE, JAIL_SPACE } from '../data/game';
+import { BOARD, COLOR_HEX, DEEDS, DEED_BY_ID, DEED_SPACE, JAIL_SPACE } from '../data/game';
 import type { GameState } from '../engine/engine';
 import { TokenSprite, restFacing } from './TokenSprite';
 import { takeBoard } from './warm';
 import type { BoardScene, Lot, Slide, TokenInfo, View } from './three/scene';
+import { completed } from './groups';
 import { cancelIntro, introPlaying, takeIntro } from './intro';
 import { play } from './sound';
 import { PACE, TRAVEL, animationSpeed, onAnimationSpeed, paceAll, paced } from './speed';
@@ -174,9 +175,14 @@ function tokenInfos(board: HTMLElement, state: GameState): TokenInfo[] {
   });
 }
 
+/** Who owns each property, by deed. */
+const owners = (state: GameState) => new Map(DEEDS.map((d) => [d.id, state.props[d.id].owner]));
+const owned = (state: GameState) => DEEDS.filter((d) => state.props[d.id].owner !== null).map((d) => d.id);
+
 export function useBoardFx(state: GameState, stamp: number, board: HTMLElement | null, picking = false) {
   const prevPos = useRef(state.players.map((p) => p.position));
   const prevJail = useRef(state.players.map((p) => p.inJail));
+  const prevOwner = useRef(owners(state));
   const prevStamp = useRef(stamp);
   const [moves, setMoves] = useState<Move[]>([]);
   const [drops, setDrops] = useState<Drop[]>([]);
@@ -240,6 +246,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         sc.sync(tokenInfos(board, stateRef.current));
       };
       fit();
+      sc.setHomes(owned(stateRef.current));
       sc.wake();
       // The drive's scenery takes a moment to build, so do it while nothing is happening.
       let idle = 0;
@@ -311,10 +318,13 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
     prevPos.current = state.players.map((p) => p.position);
     const wasJailed = prevJail.current;
     prevJail.current = state.players.map((p) => p.inJail);
+    const had = prevOwner.current;
+    prevOwner.current = owners(state);
     const forward = stamp > prevStamp.current;
     prevStamp.current = stamp;
     if (!forward) {
       scene.current?.stopDrive(); // undone
+      scene.current?.setHomes(owned(state));
       scene.current?.jailMatch(state.players.some((p) => p.inJail));
       return;
     }
@@ -364,6 +374,13 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
           (snd) => play(snd),
         );
       }
+      for (const { id } of DEEDS) {
+        const home = state.props[id].owner !== null;
+        if (home !== (had.get(id) !== null)) sc.moveIn(id, home, moveTime);
+      }
+      // One player has the whole group now: the neighbors celebrate, once the houses have landed.
+      const last = newDrops[newDrops.length - 1];
+      for (const color of completed(had, prevOwner.current)) sc.throwParty(color, last ? last.delay + HOUSE_MS : moveTime);
       const jailAt = centre(board, JAIL_SPACE);
       const entered = state.players.some((p, i) => p.inJail && !wasJailed[i]);
       const left = state.players.some((p, i) => !p.inJail && wasJailed[i]);

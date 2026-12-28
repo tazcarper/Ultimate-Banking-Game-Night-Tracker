@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { leafPicture } from './land-leaves';
+import { DEEDS } from '../../data/game';
 
 /**
  * What the buildings are made of. Every model built with Kit (hoods.ts) shares one material, and each of its
@@ -16,11 +17,19 @@ export const surfaceId = (s: Surface) => SURFACES.indexOf(s);
 /** Seconds, for everything that moves in the wind. The scene keeps it going. */
 export const wind = { value: 0 };
 
+/**
+ * How lived-in each property is, by deed: 0 with nobody home and every window dark, 1 with the lights on.
+ * Buildings say which is theirs with a `home` attribute. Everything else shares number 0, which stays at -1:
+ * a few lights on, always.
+ */
+export const homes = { value: new Float32Array(DEEDS.length + 1).fill(-1) };
+
 const GLSL_NAMES = SURFACES.map((s, i) => `#define S_${s.toUpperCase()} ${i}`).join('\n');
 
 const PATTERNS = /* glsl */ `
 ${GLSL_NAMES}
 varying vec4 vWear;
+varying float vHome;
 uniform float uWind;
 float hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float smooth2(vec2 p) {
@@ -132,12 +141,14 @@ float dress(int kind, vec2 uv, float chance, inout vec3 c, inout float rough) {
 export function dressUp<M extends THREE.MeshStandardMaterial>(m: M): M {
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uWind = wind;
+    shader.uniforms.uHomes = homes;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec4 wear;\nvarying vec4 vWear;\nuniform float uWind;\n${GLSL_NAMES}`)
+      .replace('#include <common>', `#include <common>\nattribute vec4 wear;\nattribute float home;\nvarying vec4 vWear;\nvarying float vHome;\nuniform float uWind;\nuniform float uHomes[${homes.value.length}];\n${GLSL_NAMES}`)
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vWear = wear;
+        vHome = uHomes[int(home + 0.5)];
         int surface = int(wear.z + 0.5);
         if (surface == S_CLOTH) {
           // The pole holds one edge; waves run out along the cloth and grow.
@@ -183,13 +194,18 @@ export function dressUp<M extends THREE.MeshStandardMaterial>(m: M): M {
           float lit = 0.0;
           vec3 inside = vec3(0.035, 0.045, 0.06);
           float shine = 0.42;
+          // Lights that are on: all of them where nobody in particular lives, none in an empty house.
+          float on = vHome < 0.0 ? 1.0 : vHome;
+          float cosy = max(vHome, 0.0);
           if (surface == S_WINDOW) {
             // Someone is home behind some of them, and others have a blind half down.
-            lit = step(0.62, vWear.w);
+            // As people move in, one window after another lights up.
+            lit = smoothstep(0.0, 0.04, vWear.w - (vHome < 0.0 ? 0.6 : 1.0 - 0.9 * vHome));
             float blind = step(uv.y, 1.0) * smoothstep(0.02, 0.0, 0.45 + fract(vWear.w * 7.3) * 0.5 - uv.y);
             inside = mix(inside, vColor.rgb * vec3(0.95, 0.72, 0.42) * (0.65 + 0.35 * uv.y), lit);
             inside = mix(inside, vec3(0.62, 0.57, 0.48) * (0.35 + 0.4 * lit), blind * 0.8);
-            shine = 0.34 - 0.2 * lit;
+            inside *= 1.0 + 0.9 * cosy * lit;
+            shine = 0.34 - (0.2 + 0.08 * cosy) * lit;
           } else if (surface == S_CURTAIN) {
             // Every pane of a tower hangs a hair out of line, so each mirrors its own bit of sky.
             vec2 pane = uv / vec2(0.05, 0.1), id = floor(pane);
@@ -199,7 +215,9 @@ export function dressUp<M extends THREE.MeshStandardMaterial>(m: M): M {
             vec2 f = abs(fract(pane) - 0.5);
             float bar = max(smoothstep(0.44, 0.47, f.x), smoothstep(0.46, 0.48, f.y)) * seen;
             inside = vColor.rgb * (0.4 + 0.45 * hash2(id + 9.0) * seen) * (1.0 - 0.6 * bar);
-            shine = 0.4 * (1.0 - 0.7 * bar);
+            float awake = step(1.0 - 0.6 * cosy, hash2(id + 27.0)) * seen * (1.0 - bar);
+            inside = mix(inside, vec3(1.25, 0.86, 0.42) * (0.7 + 0.5 * hash2(id + 4.0)), awake);
+            shine = 0.4 * (1.0 - 0.7 * bar) * (1.0 - 0.7 * awake);
           } else if (surface == S_WATER) {
             vec2 p = uv * 26.0;
             n = normalize(n + vec3(smooth2(p + uWind * 0.7) - 0.5, 0.0, smooth2(p.yx - uWind * 0.6 + 9.0) - 0.5) * 0.35);
@@ -209,8 +227,9 @@ export function dressUp<M extends THREE.MeshStandardMaterial>(m: M): M {
           } else if (surface == S_GLASS) {
             // A lit room: brighter under the ceiling lamps, with dark shapes of furniture low down.
             float room = smooth2(uv * vec2(17.0, 8.0));
-            inside = mix(vec3(0.05, 0.06, 0.07), vColor.rgb * vec3(0.85, 0.58, 0.32), 0.18 + 0.75 * room * room);
-            shine = 0.38;
+            inside = mix(vec3(0.05, 0.06, 0.07), vColor.rgb * vec3(0.85, 0.58, 0.32), (0.18 + 0.75 * room * room) * on);
+            inside += vec3(0.85, 0.55, 0.24) * cosy * (0.45 + 0.5 * room);
+            shine = 0.38 - 0.24 * cosy;
           } else {
             inside = outgoingLight * 0.8;
             shine = 0.3;
@@ -232,7 +251,13 @@ export function dressUp<M extends THREE.MeshStandardMaterial>(m: M): M {
             outgoingLight = mix(outgoingLight, vec3(0.62, 0.61, 0.58), bars * 0.85);
           }
         }
-        if (surface == S_LAMP) outgoingLight = vColor.rgb * (1.05 + 0.35 * sin(uWind * 1.4 + vWear.w * 6.0));
+        if (surface == S_LAMP) outgoingLight = vColor.rgb * mix(0.3, 1.05 + 0.35 * sin(uWind * 1.4 + vWear.w * 6.0), vHome < 0.0 ? 1.0 : vHome);
+        if (vHome >= 0.0 && surface != S_LAMP) {
+          // An empty house stands in the shade; porch and garden lights warm a lived-in one.
+          float grey = dot(outgoingLight, vec3(0.3, 0.59, 0.11));
+          vec3 empty = mix(vec3(grey), outgoingLight, 0.72) * vec3(0.56, 0.6, 0.7);
+          outgoingLight = mix(empty, outgoingLight * vec3(1.1, 1.02, 0.9), vHome);
+        }
         #include <opaque_fragment>`,
       );
   };

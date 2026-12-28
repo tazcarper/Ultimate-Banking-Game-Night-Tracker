@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { hoodModel, material, parkModel } from './hoods';
-import { dressUp, wind } from './surfaces';
+import { dressUp, homes, wind } from './surfaces';
 import { FAR_FOG, SKY, LAP, Scenery, StreetDrive, at as roadAt, cornerModel, driveMs, routeTo, type Home, type TokenKind } from './drive';
-import { BOARD } from '../../data/game';
+import { BOARD, DEED_SPACE, SET_MEMBERS, type ColorSet } from '../../data/game';
 import type { Sfx } from '../sound';
 import { PACE, TRAVEL } from '../speed';
 import { landInSteps, landModel, type Land } from './land';
 import { Intro, Island } from './intro';
 import { LifeLayer } from './life';
-import { foldGear, houseModel, jailModel, puffTexture, tokenModel } from './models';
+import { PARTY, Party, type Street } from './party';
+import { foldGear, houseModel, glowTexture, jailModel, puffTexture, tokenModel } from './models';
 
 /**
  * The 3D layer over the board. A perspective camera looks down at the same tilt as the DOM board, so the
@@ -146,6 +147,9 @@ const TAKEOFF = 600;
 /** The padlock sits in the middle of the Jail square (offset so lock + shackle are centred). */
 const LOCK_Z = -0.1;
 const JAIL_DRIVE = 950;
+/** How long a building takes to light up, and to go dark, in seconds. */
+const LIGHTS_ON = 1.6;
+const LIGHTS_OFF = 0.7;
 /** Unwrap `to` so that it is the closest angle (deg) to `from`. */
 const near = (from: number, to: number) => from + ((((to - from) % 360) + 540) % 360) - 180;
 
@@ -239,6 +243,9 @@ export class BoardScene {
   private corners: THREE.Mesh[] = [];
   private hoodHome = new Map<number, { x: number; z: number; sx: number; sy: number; sz: number }>();
   private sliding = false;
+  /** Who is home, by deed, and changes still to come: they wait for the piece to get there. */
+  private lived = new Set<number>();
+  private moving: { deed: number; home: boolean; at: number }[] = [];
   /** Copies of the building material at lower opacities, for tiles that are out of play. */
   private faint = new Map<number, THREE.Material>();
   private scenery: Scenery | null = null;
@@ -260,7 +267,7 @@ export class BoardScene {
   private last = performance.now();
   private now = 0;
   onStep: () => void = () => {};
-  onSound?: (s: 'honk' | 'horn' | 'clank' | 'click' | 'screech') => void;
+  onSound?: (s: 'honk' | 'horn' | 'clank' | 'click' | 'screech' | 'party') => void;
   private jailRig: { g: THREE.Group; mode: 'enter' | 'locked' | 'exit' | 'gone'; start: number; again: boolean; marks: Set<string> } | null = null;
   /** Called every few frames to pick up layout changes the app didn't re-render for. */
   provider?: () => TokenInfo[];
@@ -370,6 +377,8 @@ export class BoardScene {
     this.alive?.dispose();
     this.landscape?.userData.dispose();
     this.scenery?.dispose();
+    this.party?.dispose();
+    this.glowGeo.dispose();
     this.island?.dispose();
     this.renderer.dispose();
   }
@@ -516,6 +525,102 @@ export class BoardScene {
     }
     this.corners.forEach((m) => (m.material = this.fainter(slides ? 0.3 : 1)));
   }
+  /** Light from the windows, on the ground around a house. */
+  private glow(m: THREE.Mesh, deed: number) {
+    let g = this.glows.get(deed);
+    if (!g) {
+      g = new THREE.Mesh(this.glowGeo, new THREE.MeshBasicMaterial({ map: glowTexture(), color: '#ffd27a', transparent: true, depthWrite: false, toneMapped: false }));
+      g.renderOrder = -1;
+      this.glows.set(deed, g);
+      this.scene.add(g);
+    }
+    const lit = homes.value[deed];
+    g.visible = m.visible && lit > 0 && !this.drive;
+    if (!g.visible) return;
+    (g.material as THREE.MeshBasicMaterial).opacity = 0.5 * lit * (m.material as THREE.Material).opacity;
+    g.position.copy(m.position).setY(0.4);
+    g.rotation.y = m.rotation.y;
+    g.scale.set(m.scale.x * 2.7, 1, m.scale.z * 1.9);
+  }
+  /** A block party in the streets of one color group. `delay` is in scene time. */
+  throwParty(color: ColorSet, delay: number) {
+    this.parties.push({ color, start: this.now + delay, t: 0 });
+  }
+  private parties: { color: ColorSet; start: number; t: number }[] = [];
+  private party: Party | null = null;
+  /** 1 while there is a party to look at, and 0 while the board is busy with something else. */
+  private partySeen = 0;
+  private prepareParty() {
+    if (!this.party) this.scene.add((this.party = new Party()).mesh);
+    return this.party;
+  }
+  private stepParty(dt: number) {
+    const p = this.parties[0];
+    if (!p || p.start > this.now) return;
+    const party = this.prepareParty();
+    const busy = !!this.drive || this.sliding;
+    this.partySeen = clamp01(this.partySeen + (busy ? -dt : dt) / 0.2);
+    if (busy && !this.partySeen) {
+      // Someone moved on. If there was much left to see, it starts over when they get there.
+      p.t = p.t > PARTY * 0.5 ? PARTY : 0;
+      party.mesh.visible = false;
+      if (p.t >= PARTY) this.parties.shift();
+      return;
+    }
+    if (!p.t && !busy) this.onSound?.('party');
+    p.t += dt;
+    party.show(p.t, p.color, this.streets(p.color), this.partySeen);
+    if (p.t < PARTY) return;
+    this.parties.shift();
+    this.partySeen = 0;
+  }
+  /** The street in front of each property of a group. */
+  private streets(color: ColorSet): Street[] {
+    return SET_MEMBERS[color].flatMap((deed) => {
+      const space = DEED_SPACE[deed];
+      const [m, home] = [this.hoods.get(space), this.hoodHome.get(space)];
+      if (!m || !home) return [];
+      // The lot is the inner 44% of the tile, and the street the rest.
+      const [along, deep] = [home.sx * 2, home.sz / 0.44];
+      const at = new THREE.Vector3(0, 0, deep * 0.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), m.rotation.y);
+      const [x, z] = [home.x + at.x, home.z + at.z];
+      const here = [...this.toks.values()].filter((t) => t.info.visible && t.info.space === space);
+      const mid = here.reduce((sum, t) => sum.add(new THREE.Vector3(this.wx(t.info.x) - x, 0, this.wz(t.info.y) - z).divideScalar(here.length)), new THREE.Vector3());
+      const taken = here.length ? mid.applyAxisAngle(new THREE.Vector3(0, 1, 0), -m.rotation.y) : null;
+      return [{ x, z, turn: m.rotation.y, along, deep, taken }];
+    });
+  }
+
+  private glows = new Map<number, THREE.Mesh>();
+  private glowGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+
+  /** Snap every property to lived in or empty (on loading, or after an undo). */
+  setHomes(owned: Iterable<number>) {
+    this.moving = [];
+    this.parties = [];
+    this.partySeen = 0;
+    if (this.party) this.party.mesh.visible = false;
+    this.lived = new Set(owned);
+    for (let deed = 1; deed < homes.value.length; deed++) homes.value[deed] = this.lived.has(deed) ? 1 : 0;
+  }
+  /** Someone moves into a property, and its lights come on one by one, or everyone moves out. `delay` is in scene time. */
+  moveIn(deed: number, home: boolean, delay: number) {
+    this.moving.push({ deed, home, at: this.now + delay });
+  }
+  private stepHomes(dt: number) {
+    this.moving = this.moving.filter((m) => {
+      if (m.at > this.now) return true;
+      if (m.home) this.lived.add(m.deed);
+      else this.lived.delete(m.deed);
+      return false;
+    });
+    for (let deed = 1; deed < homes.value.length; deed++) {
+      const [is, to] = [homes.value[deed], this.lived.has(deed) ? 1 : 0];
+      if (is !== to) homes.value[deed] = clamp01(is + (to ? dt / LIGHTS_ON : -dt / LIGHTS_OFF));
+    }
+    for (const m of this.hoods.values()) if (m.userData.deed) this.glow(m, m.userData.deed);
+  }
+
   private fainter(opacity: number) {
     const step = Math.round(opacity * 10) / 10;
     if (step >= 1) return material;
@@ -680,12 +785,14 @@ export class BoardScene {
     this.scene.add(this.scenery.root);
     const { root, fades } = this.scenery;
     root.visible = true;
+    this.prepareParty().show(1, 'brown', []); // so that the first party doesn't stutter
     // Compile the materials both ways: fading in, and solid.
     for (const transparent of [true, false]) {
       fades.forEach((m) => (m.transparent = transparent));
       this.renderer.compile(this.scene, this.camera);
     }
     root.visible = false;
+    this.party!.mesh.visible = false;
   }
 
   /** How long a drive takes, in ms. */
@@ -763,6 +870,8 @@ export class BoardScene {
   /** Bring houses waiting for the token forward, when its trip has been cut short. */
   private pull(ms: number) {
     for (const b of this.builds) if (b.start > this.now) b.start = Math.max(this.now, b.start - ms);
+    for (const m of this.moving) m.at = Math.max(this.now, m.at - ms);
+    for (const p of this.parties) if (p.start > this.now) p.start = Math.max(this.now, p.start - ms);
   }
   private setRatio(ratio: number) {
     if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
@@ -1149,6 +1258,8 @@ export class BoardScene {
     for (const t of this.toks.values()) if (t !== this.drive?.tok) this.stepTok(t, dt);
     this.stepBuilds(dt);
     this.stepJail();
+    this.stepHomes(dt);
+    this.stepParty(dt);
     this.stepParticles(dt);
     this.stepSkids(dt);
     this.stepDrive(dt, raw);
@@ -1162,7 +1273,7 @@ export class BoardScene {
   private stepChimneys(dt: number) {
     if ((this.smoke -= dt) > 0 || this.sliding || this.drive || this.intro) return;
     this.smoke = 0.55;
-    const homes = [...this.hoods.values()].filter((m) => m.userData.vents?.length);
+    const homes = [...this.hoods.values()].filter((m) => m.userData.vents?.length && this.lived.has(m.userData.deed)); // someone has to light the fire
     if (!homes.length) return;
     // The same hearth burns for a while, then another.
     const home = homes[Math.floor(this.now / 9000) % homes.length];
