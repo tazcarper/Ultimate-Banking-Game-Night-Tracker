@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 /**
  * Low-poly, toy-like token models, built from primitives so there are no asset files.
  * Every model is about 1 unit long, sits on y = 0 and points its nose along +x.
- * Parts that animate on their own (rotors, wheels) are tagged in `userData`.
+ * Parts that animate on their own (rotors, wheels, landing gear) are tagged in `userData`.
  */
 
 const mat = (color: THREE.ColorRepresentation, opts: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
@@ -226,9 +226,10 @@ function ship() {
   return g;
 }
 
-/** A twin-engine airliner: tapered fuselage, swept wings with winglets, turbofans and wheels down. */
+/** A twin-engine airliner: tapered fuselage, swept wings with winglets, turbofans and folding landing gear. */
 function jet() {
   const g = new THREE.Group();
+  const legs: GearLeg[] = [];
   const white = mat('#f4f7fb', { roughness: 0.28 });
   const wingM = mat('#cbd5e1', { roughness: 0.35 });
   const redM = mat('#d8372f', { roughness: 0.3 });
@@ -267,21 +268,47 @@ function jet() {
       flip(tail);
     }
     g.add(mesh(tail, wingM, 0, Y + 0.03, 0));
-    // Main wheels.
-    g.add(mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 8), steel, -0.05, Y - 0.15, s * 0.09));
-    for (const x of [-0.075, -0.025]) {
-      const tyre = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 14), dark, x, 0.03, s * 0.09);
+    // Main wheels: two on each leg, which swings inwards into the belly.
+    const leg = new THREE.Group();
+    leg.position.set(-0.05, Y - 0.045, s * 0.09);
+    leg.add(mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.185, 8), steel, 0, -0.0925, 0));
+    for (const x of [-0.025, 0.025]) {
+      const tyre = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 14), dark, x, -0.195, 0);
       tyre.rotation.x = Math.PI / 2;
-      g.add(tyre);
+      leg.add(tyre);
     }
+    legs.push({ leg: bake(leg), axis: 'x', stowed: (s * Math.PI) / 2, fit: 0.5 });
   }
-  g.add(mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.17, 8), steel, 0.36, Y - 0.16, 0));
-  const nose = mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.035, 14), dark, 0.36, 0.026, 0);
+  // The nose wheel folds back into the nose.
+  const front = new THREE.Group();
+  front.position.set(0.36, Y - 0.045, 0);
+  front.add(mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.19, 8), steel, 0, -0.095, 0));
+  const nose = mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.035, 14), dark, 0, -0.199, 0);
   nose.rotation.x = Math.PI / 2;
-  g.add(nose);
+  front.add(nose);
+  legs.push({ leg: bake(front), axis: 'z', stowed: -Math.PI / 2, fit: 1 });
   g.add(mesh(new THREE.ExtrudeGeometry(poly([[-0.3, 0.05], [-0.44, 0.28], [-0.53, 0.28], [-0.5, 0.02]]), { depth: 0.018, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.004, bevelSegments: 2 }), redM, 0, Y, -0.009));
   g.add(mesh(new THREE.BoxGeometry(0.11, 0.022, 0.03), white, -0.455, Y + 0.2, 0));
-  return bake(g);
+  bake(g);
+  legs.forEach(({ leg }) => g.add(leg));
+  g.userData.gear = legs;
+  return g;
+}
+
+/** A landing gear leg, hung from its hinge. `fit` is how short it gets to fit inside once `stowed` (radians). */
+interface GearLeg {
+  leg: THREE.Group;
+  axis: 'x' | 'z';
+  stowed: number;
+  fit: number;
+}
+/** Fold a jet's landing gear: 0 = wheels down, 1 = tucked away out of sight. */
+export function foldGear(model: THREE.Object3D, up: number) {
+  (model.userData.gear as GearLeg[] | undefined)?.forEach(({ leg, axis, stowed, fit }) => {
+    leg.rotation[axis] = stowed * up;
+    leg.scale.y = 1 + (fit - 1) * up;
+    leg.visible = up < 1;
+  });
 }
 
 /** Mirroring a geometry turns its faces inside out; swap two corners of every triangle to undo that. */

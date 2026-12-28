@@ -6,7 +6,7 @@ import { PACE, TRAVEL } from '../speed';
 import { landModel } from './land';
 import { Intro } from './intro';
 import { LifeLayer } from './life';
-import { houseModel, jailModel, puffTexture, tokenModel } from './models';
+import { foldGear, houseModel, jailModel, puffTexture, tokenModel } from './models';
 
 /**
  * The 3D layer over the board. A perspective camera looks down at the same tilt as the DOM board, so the
@@ -1508,6 +1508,8 @@ export class BoardScene {
     if (rotorObj) rotorObj.rotation.y += t.rotorSpeed * dt;
     const tailRotor = t.model.userData.tailRotor as THREE.Object3D | undefined;
     if (tailRotor) tailRotor.rotation.z += t.rotorSpeed * 1.6 * dt;
+    // The jet's wheels fold away as it gains height, and come down again as it sinks.
+    if (info.token === 'jet') foldGear(t.model, trip ? smooth(clamp01((height / size - 0.3) / 0.5)) : 0);
     const wheels = t.model.userData.wheels as THREE.Object3D[] | undefined;
     if (wheels) for (const w of wheels) w.rotation.y += wheelSpin * dt;
 
