@@ -43,7 +43,13 @@ function Tokens({ state, index, hidden }: { state: GameState; index: number; hid
   return (
     <span className="tokens">
       {here.map((p) => (
-        <span key={p.id} data-player={p.id} className={`tok ${p.inJail ? 'jailed' : ''} ${state.turn === p.id && !state.over ? 'current' : ''}`} style={{ ['--pc' as string]: p.color }} title={p.inJail ? `${p.name} (in Jail)` : p.name}>
+        <span
+          key={p.id}
+          data-player={p.id}
+          className={`tok ${p.inJail ? 'jailed' : ''} ${state.turn === p.id && !state.over ? 'current' : ''}`}
+          style={{ ['--pc' as string]: p.color }}
+          title={p.inJail ? `${p.name} (in Jail)` : p.name}
+        >
           <TokenSprite token={p.token} facing={restFacing(index)} />
         </span>
       ))}
@@ -72,85 +78,103 @@ export function Board({
   bare?: boolean;
 }) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
-  const fx = useBoardFx(state, stamp, el);
+  const fx = useBoardFx(state, stamp, el, !!picking);
   return (
-    <div className={`board ${picking ? 'picking' : ''} ${picking?.focused ? 'focused' : ''} ${fx.three ? 'three' : ''}`} ref={setEl} data-bare={bare ? '' : undefined}>
-      {BOARD.map((space, i) => {
-        const { row, col } = pos(i);
-        const corner = i % 9 === 0;
-        const style = { gridRow: row, gridColumn: col };
-        if (space.kind !== 'property') {
-          const s = space.kind === 'jail' ? { icon: '▦', label: 'Jail / Visiting' } : SPECIAL[space.kind];
+    <div className="board-stage" onClick={(e) => e.target === e.currentTarget && fx.skip()}>
+      {!bare && <div className="drive-sky" aria-hidden />}
+      {!bare && <canvas className="board-land" aria-hidden />}
+      <div
+        className={`board ${picking ? 'picking' : ''} ${picking?.focused ? 'focused' : ''} ${fx.three ? 'three' : ''}`}
+        ref={setEl}
+        data-bare={bare ? '' : undefined}
+      >
+        {BOARD.map((space, i) => {
+          const { row, col } = pos(i);
+          const corner = i % 9 === 0;
+          const style = { gridRow: row, gridColumn: col };
+          if (space.kind !== 'property') {
+            const s = space.kind === 'jail' ? { icon: '▦', label: 'Jail / Visiting' } : SPECIAL[space.kind];
+            return (
+              <button
+                key={i}
+                data-space={i}
+                className={`cell special ${space.kind} ${corner ? 'corner' : `side-${Math.floor(i / 9)}`}`}
+                style={style}
+                onClick={() => onSpace(i)}
+                aria-label={s.label}
+              >
+                <span className="cell-icon">{s.icon}</span>
+                <span className="cell-label">{s.label}</span>
+                {!bare && <Tokens state={state} index={i} hidden={fx.moving} />}
+              </button>
+            );
+          }
+          const deed = DEED_BY_ID[space.deed];
+          const prop = state.props[deed.id];
+          const owner = prop.owner !== null ? state.players[prop.owner] : null;
           return (
             <button
               key={i}
               data-space={i}
-              className={`cell special ${space.kind} ${corner ? 'corner' : ''}`}
-              style={style}
+              className={`cell prop side-${Math.floor(i / 9)} ${picking?.mark(deed.id) ?? ''} ${owner ? 'owned' : ''} ${flash?.has(deed.id) ? 'flash' : ''}`}
+              style={{ ...style, ['--band' as string]: COLOR_HEX[deed.color], ['--owner' as string]: owner?.color ?? 'transparent', ['--i' as string]: i }}
+              onPointerEnter={(e) => e.pointerType === 'mouse' && picking?.onHover(deed.id)}
+              onPointerLeave={() => picking?.onHover(null)}
               onClick={() => onSpace(i)}
-              aria-label={s.label}
+              aria-label={`${deed.name}${owner ? `, owned by ${owner.name}, ${prop.level} ${prop.level === 1 ? 'house' : 'houses'}, rent ${rentFor(state, deed.id)}` : `, unowned, ${deed.price}`}`}
             >
-              <span className="cell-icon">{s.icon}</span>
-              <span className="cell-label">{s.label}</span>
-              {!bare && <Tokens state={state} index={i} hidden={fx.moving} />}
+              <span className="band" />
+              <span className="cell-text">
+                <span className="deed-row">
+                  <span className="deed-no" style={{ color: LIGHT_BANDS.has(deed.color) ? '#10131c' : '#fff' }}>
+                    {deed.id}
+                  </span>
+                  {!owner && (
+                    <span className="cell-price">
+                      <span className="unit">M</span>
+                      {deed.price}
+                    </span>
+                  )}
+                </span>
+                <span className="cell-name">{deed.short}</span>
+                {!bare && <Tokens state={state} index={i} hidden={fx.moving} />}
+              </span>
             </button>
           );
-        }
-        const deed = DEED_BY_ID[space.deed];
-        const prop = state.props[deed.id];
-        const owner = prop.owner !== null ? state.players[prop.owner] : null;
-        return (
-          <button
-            key={i}
-            data-space={i}
-            className={`cell prop side-${Math.floor(i / 9)} ${picking?.mark(deed.id) ?? ''} ${owner ? 'owned' : ''} ${flash?.has(deed.id) ? 'flash' : ''}`}
-            style={{ ...style, ['--band' as string]: COLOR_HEX[deed.color], ['--owner' as string]: owner?.color ?? 'transparent', ['--i' as string]: i }}
-            onPointerEnter={(e) => e.pointerType === 'mouse' && picking?.onHover(deed.id)}
-            onPointerLeave={() => picking?.onHover(null)}
-            onClick={() => onSpace(i)}
-            aria-label={`${deed.name}${owner ? `, owned by ${owner.name}, ${prop.level} ${prop.level === 1 ? 'house' : 'houses'}, rent ${rentFor(state, deed.id)}` : `, unowned, ${deed.price}`}`}
-          >
-            <span className="band" style={{ color: LIGHT_BANDS.has(deed.color) ? '#10131c' : '#fff' }}>
-              {deed.id}
-            </span>
-            <span className="cell-name">{deed.short}</span>
-            {!owner && (
-              <span className="cell-price">
-                <span className="unit">M</span>
-                {deed.price}
-              </span>
-            )}
-            {!bare && <Tokens state={state} index={i} hidden={fx.moving} />}
-          </button>
-        );
-      })}
-      {BOARD.map((space, i) => {
-        if (space.kind !== 'property') return null;
-        const prop = state.props[space.deed];
-        const owner = prop.owner !== null ? state.players[prop.owner] : null;
-        const change = picking?.badge(space.deed);
-        if (!owner && !change) return null;
-        const { row, col } = pos(i);
-        // House count and rent sit just inside the ring of tiles, on the board's inner area.
-        return (
-          <div key={`h${i}`} className={`house-slot side-${Math.floor(i / 9)} ${tagShift(i)} ${picking?.mark(space.deed) ?? ''}`} style={{ gridRow: row, gridColumn: col, ['--owner' as string]: owner?.color ?? 'transparent', ['--i' as string]: i }} aria-hidden>
-            {change ?? (
-              <span className="cell-houses rent-tag" data-houses={i}>
-                <span className="tag-houses">
-                  <HouseIcon />
-                  {prop.level}
+        })}
+        {BOARD.map((space, i) => {
+          if (space.kind !== 'property') return null;
+          const prop = state.props[space.deed];
+          const owner = prop.owner !== null ? state.players[prop.owner] : null;
+          const change = picking?.badge(space.deed);
+          if (!owner && !change) return null;
+          const { row, col } = pos(i);
+          // House count and rent sit just inside the ring of tiles, on the board's inner area.
+          return (
+            <div
+              key={`h${i}`}
+              className={`house-slot side-${Math.floor(i / 9)} ${tagShift(i)} ${picking?.mark(space.deed) ?? ''}`}
+              style={{ gridRow: row, gridColumn: col, ['--owner' as string]: owner?.color ?? 'transparent', ['--i' as string]: i }}
+              aria-hidden
+            >
+              {change ?? (
+                <span className="cell-houses rent-tag" data-houses={i}>
+                  <span className="tag-houses">
+                    <HouseIcon />
+                    {prop.level}
+                  </span>
+                  <span className="tag-rent">
+                    <span className="unit">M</span>
+                    {rentFor(state, space.deed)}
+                  </span>
                 </span>
-                <span className="tag-rent">
-                  <span className="unit">M</span>
-                  {rentFor(state, space.deed)}
-                </span>
-              </span>
-            )}
-          </div>
-        );
-      })}
-      <div className="board-center" data-fx="bank">
-        {children}
+              )}
+            </div>
+          );
+        })}
+        <div className="board-center" data-fx="bank">
+          {children}
+        </div>
       </div>
       {!bare && fx.layer(el)}
     </div>

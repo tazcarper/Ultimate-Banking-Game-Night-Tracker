@@ -1,8 +1,11 @@
 import * as THREE from 'three';
+import { hoodModel, material, parkModel } from './hoods';
+import { FAR_FOG, SKY, LAP, Scenery, StreetDrive, at as roadAt, cornerModel, driveMs, routeTo, type Home, type TokenKind } from './drive';
+import { landModel } from './land';
 import { houseModel, jailModel, puffTexture, tokenModel } from './models';
 
 /**
- * The 3D layer over the board. A perspective camera looks straight down, sized so the
+ * The 3D layer over the board. A perspective camera looks down at the same tilt as the DOM board, so the
  * ground plane (y = 0) lines up pixel-for-pixel with the DOM board underneath: one world
  * unit is one CSS pixel, x to the right, z downwards on screen. Lifting a token towards the
  * camera makes it larger and shows its sides, which is where the depth comes from.
@@ -31,6 +34,52 @@ export interface TokenInfo {
   y: number;
   size: number;
   visible: boolean;
+}
+
+/** The color strip a neighborhood stands on. `turn` (deg) points its front outward, 0 = towards the viewer. */
+export interface Lot {
+  space: number;
+  /** null on Event and Location spaces, which get trees. */
+  deed: number | null;
+  x: number;
+  y: number;
+  /** Length along the edge of the board, and depth across it. */
+  along: number;
+  deep: number;
+  turn: number;
+}
+
+/** How a property's tile has moved while an Event card is being played, for its building to follow. */
+export interface Slide {
+  space: number;
+  dx: number;
+  dy: number;
+  scale: number;
+  opacity: number;
+}
+
+/** One frame of a street-level drive, for the page to line the flat board up with. */
+export interface DriveFrame {
+  /** 0 at the board, 1 at street level. */
+  near: number;
+  /** CSS transform for the board element (origin at its top-left corner), or null while it is out of sight. */
+  board: string | null;
+  /** Whether the 3D landscape has taken over from its picture. */
+  land: boolean;
+}
+
+/** How the board is seen. Must match the CSS transform on `.board` (see boardView in BoardFx). */
+export interface View {
+  /** Lean back, and spin about the middle, in degrees. */
+  tilt: number;
+  spin: number;
+  /** Eye distance (the CSS perspective) and how far the board is pushed back, in px. */
+  eye: number;
+  back: number;
+  /** Extra canvas around the board, in px, so tall buildings are not cut off. */
+  pad: number;
+  /** Height of the box around the board, in px: what shows during a drive. */
+  shown?: number;
 }
 
 export interface Pt {
@@ -71,6 +120,11 @@ function trapezoid(u: number, a: number, b: number) {
   return vp * (a / 2 + (1 - b - a) + w - (w * w) / (2 * b));
 }
 const D2R = Math.PI / 180;
+/** Darkness of shadows on the board. */
+const SHADE = 0.42;
+/** Time for the tags and the turn panel to fade before a drive, in ms. */
+const DRIVE_WAIT = 180;
+const baseRatio = () => Math.min(2, window.devicePixelRatio || 1);
 /** Jet's landing circle, and how long a car or boat takes to cross the board to Jail. */
 const CIRCLE = 1500;
 const CAR_ACC = 0.3;
@@ -168,6 +222,21 @@ export class BoardScene {
   private toks = new Map<number, Tok>();
   private particles: Particle[] = [];
   private builds: Build[] = [];
+  private hoods = new Map<number, THREE.Mesh>();
+  private landscape: THREE.Mesh | null = null;
+  private corners: THREE.Mesh[] = [];
+  private hoodHome = new Map<number, { x: number; z: number; sx: number; sy: number; sz: number }>();
+  private sliding = false;
+  /** Copies of the building material at lower opacities, for tiles that are out of play. */
+  private faint = new Map<number, THREE.Material>();
+  private scenery: Scenery | null = null;
+  private drive: { run: StreetDrive; tok: Tok; wait: number; onDone?: () => void } | null = null;
+  /** Told about every frame of a drive, and null when it is over. */
+  onDrive?: (frame: DriveFrame | null) => void;
+  private view: View | null = null;
+  private slow = { frames: 0, time: 0 };
+  private driveRatio = 0;
+  private viewKey = '';
   private w = 0;
   private h = 0;
   private raf = 0;
@@ -189,64 +258,167 @@ export class BoardScene {
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(baseRatio());
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
+    this.scene.fog = new THREE.Fog(SKY, FAR_FOG, FAR_FOG * 2);
     this.scene.add(new THREE.HemisphereLight('#fff6e8', '#2a3350', 1.5));
     this.sun = new THREE.DirectionalLight('#ffffff', 2.4);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.radius = 4;
     this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.6;
     this.scene.add(this.sun, this.sun.target);
     const rim = new THREE.DirectionalLight('#8fb8ff', 0.6);
     rim.position.set(600, 400, 600);
     this.scene.add(rim);
 
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.42 }));
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: SHADE }));
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.receiveShadow = true;
     this.scene.add(this.ground);
 
-    this.camera.up.set(0, 0, -1);
     this.loop = this.loop.bind(this);
     this.raf = requestAnimationFrame(this.loop);
   }
 
   dispose() {
     cancelAnimationFrame(this.raf);
+    for (const m of this.hoods.values()) m.geometry.dispose();
+    for (const m of this.corners) m.geometry.dispose();
+    this.landscape?.geometry.dispose();
+    this.scenery?.dispose();
     this.renderer.dispose();
   }
 
-  resize(w: number, h: number) {
-    if (w === this.w && h === this.h) return;
+  /**
+   * Line the 3D ground plane up with the tilted DOM board. CSS perspective is a camera `eye` px in
+   * front of the page; here the board stays flat and the camera moves instead, which is the same view.
+   */
+  /** Returns whether anything changed. */
+  resize(w: number, h: number, view: View): boolean {
+    const key = [w, h, ...Object.values(view)].join();
+    if (key === this.viewKey) return false;
+    this.stopDrive();
+    this.viewKey = key;
+    this.view = view;
     this.w = w;
     this.h = h;
-    this.renderer.setSize(w, h, false);
-    const fov = 50;
-    const dist = h / 2 / Math.tan((fov / 2) * D2R);
-    this.camera.fov = fov;
-    this.camera.aspect = w / h;
-    this.camera.position.set(0, dist, 0);
-    this.camera.near = dist * 0.3;
-    this.camera.far = dist * 1.5;
-    this.camera.lookAt(0, 0, 0);
-    this.camera.updateProjectionMatrix();
+    const W = w + view.pad * 2;
+    const H = h + view.pad * 2;
+    this.renderer.setSize(W, H, false);
+    const dist = view.eye + view.back;
+    const cam = this.camera;
+    cam.fov = (2 * Math.atan(H / 2 / view.eye)) / D2R;
+    cam.aspect = W / H;
+    const tilt = view.tilt * D2R;
+    const spin = view.spin * D2R;
+    const flat = Math.sin(tilt) * dist;
+    cam.position.set(Math.sin(spin) * flat, Math.cos(tilt) * dist, Math.cos(spin) * flat);
+    cam.up.set(-Math.sin(spin), 0, -Math.cos(spin));
+    cam.near = dist * 0.4;
+    cam.far = dist * 1.6;
+    cam.lookAt(0, 0, 0);
+    cam.updateProjectionMatrix();
     this.ground.scale.set(w, h, 1);
     // Key light from the top-left, like the rest of the UI's shadows.
-    this.sun.position.set(-w * 0.35, dist * 0.9, -h * 0.5);
+    this.sun.position.set(-w * 0.5, w, -h * 0.25);
     const sc = this.sun.shadow.camera;
     sc.left = -w * 0.75;
     sc.right = w * 0.75;
     sc.top = h * 0.75;
     sc.bottom = -h * 0.75;
     sc.near = 1;
-    sc.far = dist * 2;
+    sc.far = w * 2.5;
     sc.updateProjectionMatrix();
+    return true;
+  }
+
+  /**
+   * Paint the landscape onto a canvas of its own, which lies under the board's tiles, rent tags and
+   * turn panel. It holds still, so it is drawn once per size and costs nothing per frame.
+   */
+  paintLand(canvas: HTMLCanvasElement, inner: number) {
+    this.landscape ??= landModel();
+    this.landscape.scale.setScalar(inner / 2);
+    const away = [...this.scene.children].filter((o) => o.visible && !(o as THREE.Light).isLight);
+    away.forEach((o) => (o.visible = false));
+    this.scene.add(this.landscape);
+    this.renderer.render(this.scene, this.camera);
+    const src = this.renderer.domElement;
+    canvas.width = src.width;
+    canvas.height = src.height;
+    canvas.getContext('2d')!.drawImage(src, 0, 0);
+    this.scene.remove(this.landscape);
+    away.forEach((o) => (o.visible = true));
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Put every neighborhood on its lot. Models are built once and moved when the board resizes. */
+  setHoods(lots: Lot[]) {
+    for (const l of lots) {
+      let m = this.hoods.get(l.space);
+      if (!m) {
+        m = l.deed === null ? parkModel() : hoodModel(l.deed);
+        this.hoods.set(l.space, m);
+        this.scene.add(m);
+      }
+      m.position.set(this.wx(l.x), 0, this.wz(l.y));
+      m.rotation.y = l.turn * D2R;
+      const k = Math.min(l.along / 2, l.deep);
+      m.scale.set(l.along / 2, k, l.deep);
+      this.hoodHome.set(l.space, { x: m.position.x, z: m.position.z, sx: m.scale.x, sy: m.scale.y, sz: m.scale.z });
+    }
+  }
+
+  /** The buildings on the four corner squares. `reach` is their distance from the middle, both ways. */
+  setCorners(reach: number, size: number) {
+    if (!this.corners.length)
+      this.corners = [0, 1, 2, 3].map((side) => {
+        const m = new THREE.Mesh(cornerModel(side), material);
+        m.castShadow = m.receiveShadow = true;
+        this.scene.add(m);
+        return m;
+      });
+    this.corners.forEach((m, side) => {
+      const turn = -side * 90 * D2R;
+      m.position.set(reach, 0, reach).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
+      m.rotation.y = turn + 45 * D2R; // facing out over the corner
+      m.scale.setScalar(size);
+    });
+  }
+
+  /** Move the buildings along with their tiles, or put them all back with null. */
+  slideHoods(slides: Slide[] | null) {
+    if (!slides && !this.sliding) return;
+    this.sliding = !!slides;
+    const by = new Map(slides?.map((s) => [s.space, s]));
+    for (const [space, m] of this.hoods) {
+      const home = this.hoodHome.get(space)!;
+      const { dx, dy, scale, opacity } = by.get(space) ?? { dx: 0, dy: 0, scale: 1, opacity: 1 };
+      m.position.set(home.x + dx, 0, home.z + dy);
+      m.scale.set(home.sx * scale, home.sy * scale, home.sz * scale);
+      m.material = this.fainter(opacity);
+      m.castShadow = opacity > 0.6;
+    }
+    this.corners.forEach((m) => (m.material = this.fainter(slides ? 0.3 : 1)));
+  }
+  private fainter(opacity: number) {
+    const step = Math.round(opacity * 10) / 10;
+    if (step >= 1) return material;
+    let m = this.faint.get(step);
+    if (!m) {
+      m = material.clone();
+      m.transparent = true;
+      m.opacity = step;
+      this.faint.set(step, m);
+    }
+    return m;
   }
 
   private wx = (x: number) => x - this.w / 2;
@@ -337,7 +509,7 @@ export class BoardScene {
   }
 
   isBusy(id: number) {
-    return !!this.toks.get(id)?.trip;
+    return !!this.toks.get(id)?.trip || this.drive?.tok.info.id === id;
   }
 
   /** Time the trip will take, so other effects can wait for it. */
@@ -347,10 +519,166 @@ export class BoardScene {
     return 260 + Math.min(1900, 380 + steps * 62) + (token === 'jet' ? CIRCLE + ROLL + TAKEOFF : 0) + (token === 'car' ? BURNOUT - 260 : 0) + 320;
   }
 
+  // ---------------------------------------------------------------- street-level drive
+  /** Build the drive's scenery ahead of time, so the first drive starts without a hitch. */
+  prepareDrive() {
+    if (this.scenery || !this.landscape) return;
+    this.scenery = new Scenery();
+    this.scene.add(this.scenery.root);
+    const { root, fades } = this.scenery;
+    root.visible = true;
+    // Compile the materials both ways: fading in, and solid.
+    for (const transparent of [true, false]) {
+      fades.forEach((m) => (m.transparent = transparent));
+      this.renderer.compile(this.scene, this.camera);
+    }
+    root.visible = false;
+  }
+
+  /** How long a drive takes, in ms. */
+  driveMs(token: string, from: number, to: number) {
+    return DRIVE_WAIT + driveMs(token as TokenKind, from, to);
+  }
+
+  /** Follow a token along its street at ground level, from one space forward to another. */
+  startDrive(id: number, from: number, to: number, onDone?: () => void): boolean {
+    this.stopDrive();
+    const t = this.toks.get(id);
+    this.prepareDrive();
+    if (!t || !this.scenery || !this.landscape || !this.view) return false;
+    const pose = (x: number, z: number, facing: number) => ({ x, z, turn: -facing * D2R, size: t.info.size * 0.95 });
+    t.trip = null;
+    t.model.rotation.set(0, 0, 0);
+    const run = new StreetDrive(
+      {
+        scene: this.scene,
+        camera: this.camera,
+        sun: this.sun,
+        hoods: this.hoods,
+        model: t.model,
+        land: this.landscape,
+        scenery: this.scenery,
+        w: this.w,
+      },
+      t.info.token as TokenKind,
+      from,
+      to,
+      { start: pose(t.px.x, t.pz.x, t.heading.x), end: pose(this.wx(t.info.x), this.wz(t.info.y), t.info.facing) },
+      () => this.onStep(),
+    );
+    this.drive = { run, tok: t, wait: DRIVE_WAIT, onDone };
+    this.slow = { frames: 0, time: 0 };
+    if (t.info.token === 'car') this.onSound?.('honk');
+    if (t.info.token === 'ship') this.onSound?.('horn');
+    this.onDrive?.({ near: 0, board: null, land: false });
+    return true;
+  }
+  get driving() {
+    return !!this.drive;
+  }
+  /** Rush to the end of the trip. */
+  skipDrive() {
+    if (!this.drive) return;
+    const before = this.drive.run.left;
+    this.drive.run.skip();
+    this.pull(before - this.drive.run.left);
+  }
+  /** End the drive at once: the token is on its slot and the board is as it was. */
+  stopDrive() {
+    const d = this.drive;
+    if (!d) return;
+    this.drive = null;
+    this.pull(d.run.left);
+    d.run.finish();
+    const { tok } = d;
+    tok.model.rotation.set(0, 0, 0);
+    tok.model.position.set(0, 0, 0);
+    tok.squash.add(tok.model);
+    this.place(tok.info.id, { x: tok.info.x, y: tok.info.y }, tok.info.facing);
+    if (this.landscape) this.scene.remove(this.landscape);
+    (this.ground.material as THREE.ShadowMaterial).opacity = SHADE;
+    this.setRatio(baseRatio());
+    if (this.view) {
+      const { view } = this;
+      this.viewKey = '';
+      this.resize(this.w, this.h, view);
+    }
+    this.onDrive?.(null);
+    d.onDone?.();
+  }
+  /** Bring houses waiting for the token forward, when its trip has been cut short. */
+  private pull(ms: number) {
+    for (const b of this.builds) if (b.start > this.now) b.start = Math.max(this.now, b.start - ms);
+  }
+  private setRatio(ratio: number) {
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
+  }
+
+  private stepDrive(dt: number, real: number) {
+    const d = this.drive;
+    const view = this.view;
+    if (!d || !view || !this.landscape) return;
+    if (d.wait > 0) {
+      // The rent tags and turn panel fade out first.
+      d.wait -= dt * 1000;
+      if (d.wait > 0) return;
+      this.scene.add(this.landscape);
+      if (this.driveRatio) this.setRatio(this.driveRatio);
+    }
+    const [W, H] = [this.w + view.pad * 2, this.h + view.pad * 2];
+    const dist = view.eye + view.back;
+    const home: Home = { lean: view.tilt * D2R, dist, frame: (H * dist) / view.eye };
+    if (!d.run.step(dt, { aspect: W / H, crop: Math.min(1, (view.shown ?? H) / H) }, home)) return this.stopDrive();
+    const { near } = d.run;
+    (this.ground.material as THREE.ShadowMaterial).opacity = SHADE * (1 - clamp01((near - 0.6) / 0.3));
+
+    // The other pieces wait on the pavement while this one passes.
+    const k = this.w / 822;
+    const queue = new Map<number, number>();
+    for (const t of this.toks.values()) {
+      t.ring.visible = false;
+      if (t === d.tok || t.trip) continue;
+      const n = queue.get(t.info.space) ?? 0;
+      queue.set(t.info.space, n + 1);
+      const kerb = roadAt((routeTo(t.info.space) + (n % 2 ? -1 : 1) * Math.ceil(n / 2) * 30 + LAP) % LAP, -31).multiplyScalar(k);
+      t.root.position.lerp(kerb, clamp01(near * 1.5));
+    }
+    if (this.jailRig) this.jailRig.g.visible = near < 0.3 && this.jailRig.mode !== 'gone';
+
+    // A phone that can't keep up draws the drive a little less sharply.
+    this.slow.frames++;
+    this.slow.time += real;
+    if (this.slow.frames === 15) {
+      const ratio = this.renderer.getPixelRatio();
+      if (this.slow.time / 15 > 1 / 38 && ratio > 1) this.setRatio((this.driveRatio = Math.max(1, ratio * 0.7)));
+      this.slow = { frames: 0, time: 0 };
+    }
+    this.onDrive?.({ near, board: near < 0.93 ? this.flatBoard(W, H, view.pad) : null, land: true });
+  }
+
+  /** The CSS transform that puts the page's flat board exactly under the 3D one. */
+  private flatBoard(W: number, H: number, pad: number) {
+    const cam = this.camera;
+    cam.updateMatrixWorld();
+    const e = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements;
+    // Clip space of a board point (x, y) from its top-left corner: world (x - w/2, 0, y - h/2).
+    const row = (i: number) => {
+      const [a, b] = [e[i], e[8 + i]];
+      return [a, b, e[12 + i] - (a * this.w) / 2 - (b * this.h) / 2];
+    };
+    const [cx, cy, cw] = [row(0), row(1), row(3)];
+    const px = cx.map((v, i) => (v * W) / 2 + cw[i] * (W / 2 - pad));
+    const py = cy.map((v, i) => (-v * H) / 2 + cw[i] * (H / 2 - pad));
+    const m = [px[0], py[0], 0, cw[0], px[1], py[1], 0, cw[1], 0, 0, 1, 0, px[2], py[2], 0, cw[2]].map((v) => v / cw[2]);
+    m[10] = 1;
+    return `matrix3d(${m.map((v) => +v.toFixed(9)).join()})`;
+  }
+
   /** Move a token along screen points (cell centres), ending in its resting slot. */
   move(id: number, pts: Pt[], fly: boolean, onDone?: () => void) {
     const t = this.toks.get(id);
     if (!t || pts.length < 2) return onDone?.();
+    if (this.drive) this.stopDrive();
     const steps = pts.length - 1;
     const token = t.info.token;
     const total = BoardScene.tripMs(steps, fly, token);
@@ -653,17 +981,19 @@ export class BoardScene {
   private loop(now: number) {
     this.raf = requestAnimationFrame(this.loop);
     // Scene time runs on its own clock so it can be slowed down or paused (Animation Lab).
-    const real = Math.min(0.05, (now - this.last) / 1000);
+    const raw = (now - this.last) / 1000;
+    const real = Math.min(0.05, raw);
     this.last = now;
     const dt = this.paused ? 0 : real * this.timeScale;
     this.now += dt * 1000;
     if (!this.w) return;
     if (this.provider && this.frame++ % 6 === 0) this.sync(this.provider());
-    for (const t of this.toks.values()) this.stepTok(t, dt);
+    for (const t of this.toks.values()) if (t !== this.drive?.tok) this.stepTok(t, dt);
     this.stepBuilds(dt);
     this.stepJail();
     this.stepParticles(dt);
     this.stepSkids(dt);
+    this.stepDrive(dt, raw);
     this.renderer.render(this.scene, this.camera);
   }
 
