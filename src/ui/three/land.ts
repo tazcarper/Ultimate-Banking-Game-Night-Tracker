@@ -138,14 +138,17 @@ const SIDE = N + 1;
  * The ground as a smooth grid, with what land-paint.ts needs to know at each point:
  * `color` the soil, `lie` (depth of water, height, slope, shade) and `kind` (desert, sand, alpine, city).
  */
-function terrain(plants: Plant[], skip: number): THREE.BufferGeometry {
+function* terrain(plants: Plant[], skip: number): Generator<void, THREE.BufferGeometry> {
   const count = SIDE * SIDE;
   const [pos, nor, col] = [0, 1, 2].map(() => new Float32Array(count * 3));
   const [lie, kind] = [0, 1].map(() => new Float32Array(count * 4));
   const uv = new Float32Array(count * 2);
   const y = new Float32Array(count);
   const step = 2 / N;
-  for (let i = 0; i < count; i++) y[i] = heightAt((i % SIDE) * step - 1, Math.floor(i / SIDE) * step - 1);
+  for (let i = 0; i < count; i++) {
+    if (i % (8 * SIDE) === 0) yield;
+    y[i] = heightAt((i % SIDE) * step - 1, Math.floor(i / SIDE) * step - 1);
+  }
   const high = (i: number, j: number) => y[Math.min(N, Math.max(0, j)) * SIDE + Math.min(N, Math.max(0, i))];
 
   // Under the trees the ground is dark.
@@ -163,7 +166,8 @@ function terrain(plants: Plant[], skip: number): THREE.BufferGeometry {
   const n = new THREE.Vector3();
   const c = new THREE.Color();
   const mix = new THREE.Color();
-  for (let j = 0; j < SIDE; j++)
+  for (let j = 0; j < SIDE; j++) {
+    if (j % 8 === 0) yield;
     for (let i = 0; i < SIDE; i++) {
       const at = j * SIDE + i;
       const [x, z, h] = [i * step - 1, j * step - 1, y[at]];
@@ -184,6 +188,7 @@ function terrain(plants: Plant[], skip: number): THREE.BufferGeometry {
       lie.set([wet(x, z), h, Math.sqrt(1 - n.y * n.y) / Math.max(0.05, n.y), Math.min(1, shade[at] * 0.6 + shut * 1.1)], at * 4);
       kind.set([ease(0.25, 0.6, w[DESERT]), 0.35 + 0.65 * Math.min(1, w[BEACH] + w[COAST] * 0.4 + w[MIDDLE] * 0.4), w[ALPINE], w[CITY]], at * 4);
     }
+  }
   const g = new THREE.BufferGeometry();
   for (const [name, data, size] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', col, 3], ['lie', lie, 4], ['kind', kind, 4]] as const)
     g.setAttribute(name, new THREE.BufferAttribute(data, size));
@@ -250,10 +255,11 @@ const TOWERS: [number, number, number, number][] = [
 ];
 
 /** Everything that grows, and boulders: most in woods and clumps, a few on their own. */
-function plant(tries: number): Plant[] {
+function* plant(tries: number): Generator<void, Plant[]> {
   const out: Plant[] = [];
   const FALL = ['#a8431f', '#c4752a', '#8f3322', '#bd8f33', '#7d6a2c', '#b5561f'];
   for (let i = 0; i < tries; i++) {
+    if (i % 300 === 0) yield;
     const [x, z] = [hash(i, 1) * 1.84 - 0.92, hash(i, 2) * 1.84 - 0.92];
     const depth = wet(x, z);
     if (depth > -0.07) continue;
@@ -400,8 +406,18 @@ export interface Land extends THREE.Group {
 }
 /** `light` is for small boards: fewer trees and larger triangles, which don't show at that size, so a phone keeps up. */
 export function landModel(renderer: THREE.WebGLRenderer, light = false): Land {
-  const plants = plant(light ? 4200 : 6500);
-  const [ground, built, tall] = [terrain(plants, light ? 2 : 1), buildings(), towers()];
+  const work = landInSteps(renderer, light);
+  for (;;) {
+    const { done, value } = work.next();
+    if (done) return value;
+  }
+}
+/** The same, stopping every few ms so that the caller can let the page draw. */
+export function* landInSteps(renderer: THREE.WebGLRenderer, light: boolean): Generator<void, Land> {
+  const plants = yield* plant(light ? 4200 : 6500);
+  const ground = yield* terrain(plants, light ? 2 : 1);
+  const [built, tall] = [buildings(), towers()];
+  yield;
   const paint = new GroundPaint(renderer, ground, FIELDS);
   const root = new THREE.Group();
   const add = (mesh: THREE.Mesh) => {
@@ -412,7 +428,9 @@ export function landModel(renderer: THREE.WebGLRenderer, light = false): Land {
   add(new THREE.Mesh(ground, paint.material));
   add(new THREE.Mesh(built, material));
   add(new THREE.Mesh(tall, material));
+  yield;
   const { meshes, stand } = grow(plants);
+  yield;
   meshes.forEach(add);
   for (const m of meshes) if (m.name === 'bush') m.castShadow = false; // too low to throw one worth the cost
 

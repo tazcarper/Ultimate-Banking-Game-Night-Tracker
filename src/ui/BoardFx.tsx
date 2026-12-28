@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { BOARD, COLOR_HEX, DEED_BY_ID, DEED_SPACE, JAIL_SPACE } from '../data/game';
 import type { GameState } from '../engine/engine';
 import { TokenSprite, restFacing } from './TokenSprite';
+import { takeBoard } from './warm';
 import type { BoardScene, Lot, Slide, TokenInfo, View } from './three/scene';
 import { cancelIntro, introPlaying, takeIntro } from './intro';
 import { play } from './sound';
@@ -179,25 +180,23 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
   const prevStamp = useRef(stamp);
   const [moves, setMoves] = useState<Move[]>([]);
   const [drops, setDrops] = useState<Drop[]>([]);
-  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
+  const [host, setHost] = useState<HTMLElement | null>(null);
   const scene = useRef<BoardScene | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
 
   // Create the 3D scene once the canvas exists; keep it sized to the board.
   useLayoutEffect(() => {
-    if (!canvas || !board) return;
+    if (!USE_3D) cancelIntro(); // nothing to wait for
+    if (!host || !board) return;
     let alive = true;
     let cleanup = () => {};
-    // Three.js loads on demand, so the first screen doesn't wait for it.
-    import('./three/scene').then(({ BoardScene }) => {
-      if (!alive) return;
-      let sc: BoardScene;
-      try {
-        sc = new BoardScene(canvas);
-      } catch {
-        return cancelIntro();
-      }
+    // Three.js loads on demand, so the first screen doesn't wait for it. Setup has often made the board already.
+    const start = async () => {
+      const sc = await takeBoard();
+      if (!alive) return sc.dispose();
+      sc.canvas.className = 'board-3d';
+      host.replaceChildren(sc.canvas);
       scene.current = sc;
       if (import.meta.env.DEV) Object.assign(window, { boardScene: sc }); // for screenshots and test clips
       sc.onStep = () => play('step');
@@ -228,8 +227,11 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         const middle = board.querySelector<HTMLElement>('.board-center');
         if (resized && land && middle) {
           sc.paintLand(land, middle.offsetWidth);
-          const life = stage.querySelector<HTMLCanvasElement>('.board-life');
-          if (life) sc.enliven(life, middle.offsetWidth);
+          const life = sc.enliven(document.createElement('canvas'), middle.offsetWidth);
+          if (life) {
+            life.className = 'board-land board-life';
+            stage.querySelector('.life-host')?.replaceChildren(life);
+          }
           stage.classList.add('landscaped');
         }
         sc.setHoods(lots(board));
@@ -238,6 +240,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         sc.sync(tokenInfos(board, stateRef.current));
       };
       fit();
+      sc.wake();
       // The drive's scenery takes a moment to build, so do it while nothing is happening.
       let idle = 0;
       const prepare = () => (idle = window.setTimeout(() => sc.prepareDrive(), 600));
@@ -269,15 +272,18 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         ro.disconnect();
         sc.onDrive?.(null);
         sc.dispose();
+        host.replaceChildren();
         window.clearTimeout(idle);
         scene.current = null;
       };
-    });
+    };
+    // Not at once: in development React runs this twice, and the first run mustn't take the board.
+    void Promise.resolve().then(() => (alive ? start().catch(cancelIntro) : undefined));
     return () => {
       alive = false;
       cleanup();
     };
-  }, [canvas, board]);
+  }, [host, board]);
 
   // Every render: re-aim tokens at their slots (stacks shift, the current token grows).
   useLayoutEffect(() => {
@@ -383,7 +389,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
     skip: () => scene.current?.skipDrive(),
     layer: (board: HTMLElement | null) => (
       <div className="board-fx" aria-hidden>
-        {USE_3D && <canvas ref={setCanvas} className="board-3d" />}
+        {USE_3D && <div ref={setHost} className="canvas-host" />}
         {board &&
           moves.map((m) => <Mover key={m.id} board={board} move={m} state={state} onDone={() => setMoves((all) => all.filter((x) => x.id !== m.id))} />)}
         {board &&

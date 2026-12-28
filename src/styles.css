@@ -2461,6 +2461,10 @@ h3 {
   display: block;
   pointer-events: none; /* they reach past the board, over the buttons above it */
 }
+/* The 3D layer brings its own canvases, made ahead of the page they go on. */
+.canvas-host {
+  display: contents;
+}
 /* Street-level drive: the stage becomes a window onto the street, and the page's board is laid under
    the 3D one with a matrix (see flatBoard in scene.ts) until the ground covers it. */
 .board-stage.driving {
@@ -2545,8 +2549,19 @@ h3 {
 /* ---------- Entrance ---------- */
 /* While a new game makes its entrance the 3D canvas covers the window, with the scoreboard and the
    buttons above it. three/intro.ts moves everything, so nothing may lag behind on a transition. */
-[data-intro='wait'] :is(.topbar, .players, .table) {
+[data-intro='wait'] :is(.topbar, .score-order, .players, .table) {
   visibility: hidden;
+}
+/* Only seen when the players were quicker than the 3D board. */
+[data-intro='wait'] body::after {
+  content: 'Setting up the board…';
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 1.1rem;
+  animation: fadeIn 0.3s 0.25s ease both;
 }
 [data-intro] body {
   overflow: hidden;

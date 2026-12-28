@@ -9,6 +9,7 @@ import logo from './logo.svg';
 import { navigate } from './router';
 import { play } from './sound';
 import { TokenSprite } from './TokenSprite';
+import { warmBoardSoon } from './warm';
 
 const ago = (t: number) => {
   const s = Math.max(0, (Date.now() - t) / 1000);
@@ -41,6 +42,8 @@ export function Home() {
   useEffect(() => {
     document.title = 'Game Night Banker';
   }, []);
+  // Every game needs the 3D board, so it is made behind the scenes.
+  useEffect(warmBoardSoon, []);
 
   const create = (e: React.FormEvent) => {
     e.preventDefault();
