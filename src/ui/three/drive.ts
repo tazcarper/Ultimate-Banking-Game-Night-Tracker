@@ -5,6 +5,7 @@ import { BOARD, COLOR_HEX, DEED_BY_ID } from '../../data/game';
 import { Kit } from './hoods';
 import { grow, type Plant } from './land-plants';
 import { grain } from './surfaces';
+import { foldGear } from './models';
 
 /**
  * The street-level drive: the camera swoops from the normal view down to the kerb, follows the
@@ -607,6 +608,11 @@ export class StreetDrive {
     model.rotation.set((roll + lean) * onRoad, turn + off * (1 - onRoad), pitch * onRoad, 'YXZ');
     model.scale.setScalar(size);
     const parts = model.userData as { wheels?: THREE.Object3D[]; rotor?: THREE.Object3D; tailRotor?: THREE.Object3D };
+    if (this.token === 'jet') {
+      // Wheels up once it is climbing, and down again in good time for the landing.
+      const u = (t - this.start) / this.driveTime;
+      foldGear(model, smoother(clamp01((u - 0.25) / 0.13)) * (1 - smoother(clamp01((u - 0.58) / 0.14))));
+    }
     parts.wheels?.forEach((o) => (o.rotation.y = -(x - this.from) / this.wheelR));
     if (parts.rotor) parts.rotor.rotation.y = t * 19;
     if (parts.tailRotor) parts.tailRotor.rotation.z = t * 23;

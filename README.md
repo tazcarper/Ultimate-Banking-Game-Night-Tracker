@@ -35,6 +35,7 @@ The **MONOPOLY Ultimate Banking** board game comes with an electronic banking un
 | 🌆 **A 3D board** | Every property has its own little neighbourhood, and the middle is a landscape of mountains, woods and a lake. [Take a look](#-the-3d-board). |
 | 🚗 **Ride along** | When a token moves, the camera drops to the street and follows it past the houses. Tap to skip ahead. |
 | 🪙 **Money you can see move** | Coins fly from the payer to the owner and balances roll up or down, so nobody has to ask what just happened. |
+| 👑 **See who's winning** | The scoreboard follows turn order. Tap **Leaders** to sort it by worth, cash plus property, and it keeps re-sorting as money moves. |
 | 🏠 **Board sync hints** | After every move the app tells you what to change on the physical board, e.g. *"Move the house on Boardwalk to level 3."* |
 | 📍 **Token tracking** | Every player's token shows on the map, including **Just Visiting** and jailed players. |
 | ⏱️ **Timed auctions** | Each tap bids +20, and the 5-second clock restarts after every bid. |
