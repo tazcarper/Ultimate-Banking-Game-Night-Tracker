@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { PlayerSetup } from '../engine/engine';
 import { TOKENS } from './common';
+import { armIntro } from './intro';
 import { play } from './sound';
 import { ShareSheet } from './Share';
 import { TokenSprite } from './TokenSprite';
@@ -29,7 +30,11 @@ export function Setup({ id, name, onStart, onBack }: { id: string; name: string;
     );
   };
 
-  if (players) return <TurnOrder players={players} onStart={onStart} onBack={() => setPlayers(null)} />;
+  const start = (order: PlayerSetup[]) => {
+    armIntro('flyover');
+    onStart(order);
+  };
+  if (players) return <TurnOrder players={players} onStart={start} onBack={() => setPlayers(null)} />;
 
   return (
     <div className="setup">

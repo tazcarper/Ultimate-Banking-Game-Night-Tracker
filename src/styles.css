@@ -2507,6 +2507,72 @@ h3 {
   animation: none;
 }
 
+/* ---------- Entrance ---------- */
+/* While a new game makes its entrance the 3D canvas covers the window, with the scoreboard and the
+   buttons above it. three/intro.ts moves everything, so nothing may lag behind on a transition. */
+[data-intro='wait'] :is(.topbar, .players, .table) {
+  visibility: hidden;
+}
+[data-intro] body {
+  overflow: hidden;
+}
+[data-intro] .board-stage {
+  z-index: 10;
+}
+[data-intro] :is(.topbar, .players, .dock) {
+  z-index: 11;
+}
+[data-intro] :is(.topbar, .players) {
+  position: relative;
+  top: 0;
+}
+[data-intro] .game {
+  pointer-events: none;
+}
+[data-intro] :is(.cell, .player, .board-center) {
+  transition: none;
+  animation: none;
+}
+[data-intro] .player {
+  will-change: transform;
+}
+[data-intro] .board {
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+[data-intro] :is(.cell, .intro-half) {
+  backface-visibility: hidden;
+}
+.intro-half {
+  position: absolute;
+  inset: 0 0 50%;
+  overflow: hidden;
+  transform-origin: 50% 100%;
+}
+.intro-half.near {
+  inset: 50% 0 0;
+}
+.intro-half::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -100%;
+  border-radius: 17px;
+  border: 1px solid var(--line);
+  background: linear-gradient(145deg, #142342, #0d1830);
+}
+.intro-half.near {
+  transform: translateZ(-1px);
+}
+.board:has(> .intro-half) {
+  border-color: transparent;
+}
+.intro-half.near::before {
+  inset: -100% 0 0;
+}
+.board:has(> .intro-half)::before {
+  display: none;
+}
+
 /* ---------- Animation Lab ---------- */
 .lab {
   min-height: 100dvh;
