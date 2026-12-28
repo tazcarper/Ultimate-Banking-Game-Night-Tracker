@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { hoodModel, material, parkModel } from './hoods';
 import { FAR_FOG, SKY, LAP, Scenery, StreetDrive, at as roadAt, cornerModel, driveMs, routeTo, type Home, type TokenKind } from './drive';
+import type { Sfx } from '../sound';
 import { PACE, TRAVEL } from '../speed';
 import { landModel } from './land';
+import { Intro } from './intro';
 import { LifeLayer } from './life';
 import { houseModel, jailModel, puffTexture, tokenModel } from './models';
 
@@ -235,6 +237,7 @@ export class BoardScene {
   private faint = new Map<number, THREE.Material>();
   private scenery: Scenery | null = null;
   private drive: { run: StreetDrive; tok: Tok; wait: number; onDone?: () => void } | null = null;
+  private intro: { show: Intro; onDone: () => void } | null = null;
   /** Told about every frame of a drive, and null when it is over. */
   onDrive?: (frame: DriveFrame | null) => void;
   private view: View | null = null;
@@ -292,6 +295,7 @@ export class BoardScene {
   }
 
   dispose() {
+    this.stopIntro();
     cancelAnimationFrame(this.raf);
     for (const m of this.hoods.values()) m.geometry.dispose();
     for (const m of this.corners) m.geometry.dispose();
@@ -311,6 +315,7 @@ export class BoardScene {
     const key = [w, h, ...Object.values(view)].join();
     if (key === this.viewKey) return false;
     this.stopDrive();
+    this.stopIntro();
     this.viewKey = key;
     this.view = view;
     this.w = w;
@@ -540,6 +545,52 @@ export class BoardScene {
     return 260 + Math.min(1900, 380 + steps * 62) / TRAVEL + (token === 'jet' ? CIRCLE + ROLL + TAKEOFF : 0) + (token === 'car' ? BURNOUT - 260 : 0) + 320;
   }
 
+  // ---------------------------------------------------------------- entrance
+  /** Bring the board and the scoreboard on, at the start of a new game. */
+  startIntro(stage: HTMLElement, board: HTMLElement, sound: (s: Sfx) => void, onDone: () => void): boolean {
+    const { view, landscape } = this;
+    if (!view || !landscape) return false;
+    const show = new Intro(
+      {
+        renderer: this.renderer,
+        scene: this.scene,
+        camera: this.camera,
+        land: landscape,
+        tokens: () => [...this.toks.values()].filter((t) => t.info.visible).map((t) => ({ root: t.root, lift: t.lift, ring: t.ring, size: t.info.size, land: () => this.thump(t) })),
+        sound,
+        w: this.w,
+        eye: view.eye,
+        back: view.back,
+        tilt: view.tilt,
+      },
+      stage,
+      board,
+    );
+    this.intro = { show, onDone };
+    return true;
+  }
+  /** Rush to the end of the entrance. */
+  skipIntro() {
+    this.intro?.show.skip();
+  }
+  stopIntro() {
+    const i = this.intro;
+    if (!i) return;
+    this.intro = null;
+    i.show.finish();
+    this.setRatio(baseRatio());
+    if (this.view) {
+      this.viewKey = '';
+      this.resize(this.w, this.h, this.view);
+    }
+    i.onDone();
+  }
+  /** A piece dropped onto its space. */
+  private thump(t: Tok) {
+    t.sq.v -= 7;
+    this.puff(t.root.position.x, 3, t.root.position.z, { n: 8, ring: true, size: t.info.size * 0.25, spread: t.info.size * 2, up: 4, life: 0.5 });
+  }
+
   // ---------------------------------------------------------------- street-level drive
   /** Build the drive's scenery ahead of time, so the first drive starts without a hitch. */
   prepareDrive() {
@@ -566,6 +617,7 @@ export class BoardScene {
     this.stopDrive();
     const t = this.toks.get(id);
     this.prepareDrive();
+    this.stopIntro();
     if (!t || !this.scenery || !this.landscape || !this.view) return false;
     const pose = (x: number, z: number, facing: number) => ({ x, z, turn: -facing * D2R, size: t.info.size * 0.95 });
     t.trip = null;
@@ -1017,6 +1069,7 @@ export class BoardScene {
     this.stepParticles(dt);
     this.stepSkids(dt);
     this.stepDrive(dt, raw);
+    if (this.intro && !this.intro.show.step(dt)) this.stopIntro();
     this.alive?.step(this.paused ? 0 : real, this.camera, this.landscape?.parent ? this.landscape : null, this.drive?.run.near ?? 0, raw);
     this.renderer.render(this.scene, this.camera);
   }

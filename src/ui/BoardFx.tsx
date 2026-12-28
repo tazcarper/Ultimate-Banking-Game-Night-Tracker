@@ -3,6 +3,7 @@ import { BOARD, COLOR_HEX, DEED_BY_ID, DEED_SPACE, JAIL_SPACE } from '../data/ga
 import type { GameState } from '../engine/engine';
 import { TokenSprite, restFacing } from './TokenSprite';
 import type { BoardScene, Lot, Slide, TokenInfo, View } from './three/scene';
+import { cancelIntro, introPlaying, takeIntro } from './intro';
 import { play } from './sound';
 import { PACE, TRAVEL, animationSpeed, onAnimationSpeed, paceAll, paced } from './speed';
 
@@ -195,7 +196,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
       try {
         sc = new BoardScene(canvas);
       } catch {
-        return;
+        return cancelIntro();
       }
       scene.current = sc;
       if (import.meta.env.DEV) Object.assign(window, { boardScene: sc }); // for screenshots and test clips
@@ -238,17 +239,37 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
       };
       fit();
       // The drive's scenery takes a moment to build, so do it while nothing is happening.
-      const idle = window.setTimeout(() => sc.prepareDrive(), 600);
+      let idle = 0;
+      const prepare = () => (idle = window.setTimeout(() => sc.prepareDrive(), 600));
+      const intro = takeIntro();
+      // A tap or a key hurries it along, and does nothing else.
+      const hurry = (e: Event) => {
+        sc.skipIntro();
+        e.stopPropagation();
+        if (e.type === 'keydown') e.preventDefault();
+      };
+      const done = () => {
+        introPlaying(false);
+        for (const type of ['pointerdown', 'keydown']) window.removeEventListener(type, hurry, true);
+        prepare();
+      };
+      if (intro && sc.startIntro(board.parentElement!, board, play, done)) {
+        introPlaying(true);
+        for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, hurry, true);
+      } else {
+        cancelIntro();
+        prepare();
+      }
       const jailAt = centre(board, JAIL_SPACE);
       if (jailAt && stateRef.current.players.some((p) => p.inJail)) sc.jail(jailAt, Math.min(jailAt.w, jailAt.h), 'static');
       const ro = new ResizeObserver(fit);
       ro.observe(board);
       cleanup = () => {
-        window.clearTimeout(idle);
         unpace();
         ro.disconnect();
         sc.onDrive?.(null);
         sc.dispose();
+        window.clearTimeout(idle);
         scene.current = null;
       };
     });

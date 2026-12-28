@@ -2507,6 +2507,39 @@ h3 {
   animation: none;
 }
 
+/* ---------- Entrance ---------- */
+/* While a new game makes its entrance the 3D canvas covers the window, with the scoreboard and the
+   buttons above it. three/intro.ts moves everything, so nothing may lag behind on a transition. */
+[data-intro='wait'] :is(.topbar, .players, .table) {
+  visibility: hidden;
+}
+[data-intro] body {
+  overflow: hidden;
+}
+[data-intro] .board-stage {
+  z-index: 10;
+}
+[data-intro] :is(.topbar, .players, .dock) {
+  z-index: 11;
+}
+[data-intro] :is(.topbar, .players) {
+  position: relative;
+  top: 0;
+}
+[data-intro] .game {
+  pointer-events: none;
+}
+[data-intro] :is(.player, .board-center) {
+  transition: none;
+  animation: none;
+}
+[data-intro] .player {
+  will-change: transform;
+}
+[data-intro] .board {
+  pointer-events: none;
+}
+
 /* ---------- Animation Lab ---------- */
 .lab {
   min-height: 100dvh;
