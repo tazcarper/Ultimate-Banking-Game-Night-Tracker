@@ -299,7 +299,9 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
     scene.current?.stopDrive();
     let raf = 0;
     const follow = () => {
-      scene.current?.slideHoods(slides(board));
+      // A piece may still be on its way here: its street stays whole until it has arrived.
+      const sc = scene.current;
+      sc?.slideHoods(sc.driving ? null : slides(board));
       raf = requestAnimationFrame(follow);
     };
     follow();

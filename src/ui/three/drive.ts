@@ -646,9 +646,10 @@ export class StreetDrive {
     const ahead = new THREE.Vector3(-26 * look, 0, 0);
     // A squarer picture takes in more height, so there is still room to see what is coming.
     const roomy = Math.max(1, (1.55 * view.crop) / view.aspect);
-    // Aircraft are seen from slightly above, and the camera rides up and down with them.
-    const height = this.flies ? 24 * roomy + this.altitude(t - 0.1) * 0.94 : 64 * roomy - 31 + this.road(x) * 0.25;
-    const street = { lean: this.flies ? 1.35 : 1.535, dist: 400, frame: ((this.flies ? 146 : 128) * roomy) / view.crop };
+    // Everyone is seen from the side and slightly above. The camera rides up and down with the aircraft,
+    // and feels a little of the road under the car.
+    const height = this.flies ? 24 * roomy + this.altitude(t - 0.1) * 0.94 : 22 * roomy + this.road(x) * 0.25;
+    const street = { lean: 1.35, dist: 400, frame: ((this.flies ? 146 : 134) * roomy) / view.crop };
     const cam = s.camera;
     const tilt = lerp(home.lean, street.lean, near);
     const dist = Math.exp(lerp(Math.log(home.dist / k), Math.log(street.dist), near));
