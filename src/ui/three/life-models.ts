@@ -7,7 +7,8 @@ import { Kit, material } from './hoods';
  *
  * Every part turns about its own origin, its joint. `userData.rest` holds where that joint sits at rest.
  * Parts hang off each other, so moving one carries the next:
- *   person: head and arms on the body (which bends at the hips), legs on the rig
+ *   person: head and arms on the body (which bends at the hips), forearms on the arms, and legs on the rig, each
+ *     with a shin below the knee and a foot below that
  *   deer: everything on the body · fish, dolphin, bird: tail or wings on the body
  *   sailboat, rowboat: sail or oars on the hull · kite: tail0 on the kite, then each bow on the one before
  *   tractor, balloon, flag: all parts side by side on the rig
@@ -102,21 +103,33 @@ export function person(jacket: string, hat: string, gear: Gear = 'none'): Rig {
   for (const [side, s] of [['L', -1], ['R', 1]] as const) {
     part(r, `arm${side}`, [0, 0.0142, s * 0.0098], (k) => {
       dot(k, 0.0038, jacket, 0, 0, 0);
-      stick(k, 0.0034, jacket, [0, 0, 0], [0.0015, -0.0105, s * 0.0062], 0.0029);
-      dot(k, 0.0031, skier ? '#20263a' : SKIN, 0.002, -0.012, s * 0.007);
-      if (skier) {
-        stick(k, 0.0009, '#e9edf5', [0.005, -0.009, s * 0.0076], [-0.016, -0.03, s * 0.0095]);
-        k.cyl(0.0026, 0.0008, '#ff9d2e', -0.0135, -0.028, s * 0.0092);
-      }
+      stick(k, 0.0034, jacket, [0, 0, 0], [0.0007, -0.0055, s * 0.0032], 0.0031);
+      dot(k, 0.0031, jacket, 0.0007, -0.0055, s * 0.0032);
     }, 'body');
-    part(r, `leg${side}`, [0, 0.0185, s * 0.0046], (k) => {
-      stick(k, 0.0042, '#2d3a55', [0, 0, 0], [0, -0.0155, 0], 0.0034);
-      k.box(0.0105, 0.0042, 0.0064, '#5a3420', 0.0018, -0.0185, 0);
+    // The forearm, from the elbow. Positions are from the shoulder, less where the elbow is.
+    part(r, `fore${side}`, [0.0007, -0.0055, s * 0.0032], (k) => {
+      stick(k, 0.003, jacket, [0, 0, 0], [0.0008, -0.005, s * 0.003], 0.0026);
+      dot(k, 0.0031, skier ? '#20263a' : SKIN, 0.0013, -0.0065, s * 0.0038);
       if (skier) {
-        k.add(new THREE.BoxGeometry(0.036, 0.0016, 0.0048), '#ffd23f', 0.002, -0.0182, s * 0.0014);
-        k.add(new THREE.BoxGeometry(0.008, 0.0016, 0.0048), '#ff7a1a', 0.0235, -0.0168, s * 0.0014).rotation.z = 0.4;
+        stick(k, 0.0009, '#e9edf5', [0.0043, -0.0035, s * 0.0044], [-0.0167, -0.0245, s * 0.0063]);
+        k.cyl(0.0026, 0.0008, '#ff9d2e', -0.0142, -0.0225, s * 0.006);
       }
+    }, `arm${side}`);
+    part(r, `leg${side}`, [0, 0.0185, s * 0.0046], (k) => {
+      stick(k, 0.0042, '#2d3a55', [0, 0, 0], [0, -0.0079, 0], 0.0037);
     });
+    // Knee, then ankle.
+    part(r, `shin${side}`, [0, -0.0079, 0], (k) => {
+      dot(k, 0.0038, '#2d3a55', 0.0002, 0, 0);
+      stick(k, 0.0036, '#2d3a55', [0, 0, 0], [0, -0.0076, 0], 0.003);
+    }, `leg${side}`);
+    part(r, `foot${side}`, [0, -0.0079, 0], (k) => {
+      k.box(0.0105, 0.0042, 0.0064, '#5a3420', 0.0018, -0.0027, 0);
+      if (skier) {
+        k.add(new THREE.BoxGeometry(0.036, 0.0016, 0.0048), '#ffd23f', 0.002, -0.0024, s * 0.0014);
+        k.add(new THREE.BoxGeometry(0.008, 0.0016, 0.0048), '#ff7a1a', 0.0235, -0.001, s * 0.0014).rotation.z = 0.4;
+      }
+    }, `shin${side}`);
   }
   return r;
 }

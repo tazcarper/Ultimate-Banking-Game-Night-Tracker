@@ -107,7 +107,7 @@ function attach(r: Rig, on: string, name: string, x = 0, y = 0, z = 0, dx = 0, d
 }
 
 // ---------------------------------------------------------------- people
-/** A whole figure. Angles in radians, lengths in leg lengths. Arms: `Z` forward, `X` out from the side. `up` bends a knee, by shortening the leg. */
+/** A whole figure. Angles in radians, lengths in leg lengths. Arms: `Z` forward, `X` out from the side. `up` bends a knee, by how much shorter that makes the leg. */
 const STAND = {
   lean: 0, roll: 0, twist: 0, dx: 0, dy: 0, dz: 0, tall: 1,
   headX: 0, headY: 0, headZ: 0,
@@ -131,10 +131,17 @@ function show(r: Rig, p: Pose) {
   attach(r, 'body', 'head', p.headX, p.headY, p.headZ);
   attach(r, 'body', 'legL', p.outL, 0, p.legL, p.slideL * H, 0, 0, true);
   attach(r, 'body', 'legR', -p.outR, 0, p.legR, p.slideR * H, 0, 0, true);
-  r.parts.legL.scale.y *= 1 - p.upL;
-  r.parts.legR.scale.y *= 1 - p.upR;
+  // Thigh forward, shin back by twice as much, and the foot level with where the leg points.
+  for (const [side, up] of [['L', p.upL], ['R', p.upR]] as const) {
+    const bend = Math.acos(1 - clamp(up, 0, 0.7));
+    r.parts[`leg${side}`].rotateZ(bend);
+    r.parts[`shin${side}`].rotation.z = -2 * bend;
+    r.parts[`foot${side}`].rotation.z = bend;
+  }
   attach(r, 'body', 'armL', p.armLX, 0, p.armLZ);
   attach(r, 'body', 'armR', -p.armRX, 0, p.armRZ);
+  // An elbow is never quite straight, and folds as the arm comes forward.
+  for (const [side, z] of [['L', p.armLZ], ['R', p.armRZ]] as const) r.parts[`fore${side}`].rotation.z = 0.18 + 0.75 * ease(-0.2, 1.3, z) * (1 - ease(1.6, 2.3, abs(z)));
 }
 
 /** Standing about: breathing, shifting weight, and a look to one side now and then. */

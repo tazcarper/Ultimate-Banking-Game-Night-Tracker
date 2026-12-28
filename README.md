@@ -177,7 +177,7 @@ npm run build:single  # one self-contained HTML file → dist-single/index.html
 - **`src/ui/store.ts`** keeps each game on the device and in step with the cloud, checking for other devices' moves every few seconds.
 - **`src/ui/`** holds the screens: setup, board map, property and Event sheets, auction, debt, game over, and the effects layer (coins, sounds, confetti).
 - **`src/ui/speed.ts`** is the one place that sets how fast animations play.
-- **`src/ui/three/`** is the 3D board layer (Three.js, lazy-loaded): a neighbourhood on every property (`hoods.ts`), the landscape in the middle (`land.ts`), the people and animals living in it (`life.ts`), animated tokens (`models.ts`), quick-build houses, jail bars and particle effects. When one piece moves, the camera follows it along its street (`drive.ts`); tap the view to skip ahead. Browsers without WebGL fall back to 2D sprites.
+- **`src/ui/three/`** is the 3D board layer (Three.js, lazy-loaded): a neighbourhood on every property (`hoods.ts`), the landscape in the middle (`land.ts`, painted by `land-paint.ts` and planted by `land-plants.ts`), the brick, glass and leaves everything is made of (`surfaces.ts`), the people and animals living in it (`life.ts`), animated tokens (`models.ts`), quick-build houses, jail bars and particle effects. When one piece moves, the camera follows it along its street (`drive.ts`); tap the view to skip ahead. Browsers without WebGL fall back to 2D sprites.
 - Player colours match the game's pieces: red car, blue ship, white jet, green helicopter. Every player is also shown by their token, so nothing relies on colour alone. Animations always play, even with the OS reduce-motion setting on.
 
 ### 🎬 Animation Lab

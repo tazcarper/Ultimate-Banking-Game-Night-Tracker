@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Kit, material } from './hoods';
-import { LEVEL, heightAt } from './land';
+import { LEVEL, heightAt, noise } from './land';
+import { shimmer } from './land-paint';
 import * as models from './life-models';
 import type { Rig } from './life-models';
 import * as motion from './life-motion';
@@ -176,6 +177,33 @@ function ringTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+/** A wisp of cloud from above: billows, thick in the middle and torn at the edges. */
+function cloudTexture(seed: number) {
+  const [W, H] = [256, 128];
+  const c = document.createElement('canvas');
+  [c.width, c.height] = [W, H];
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(W, H);
+  const thick = (x: number, y: number) => {
+    let [v, a] = [0, 0.5];
+    for (let f = 3; f < 60; f *= 2.05, a *= 0.55) v += a * noise(x * f + seed * 19 + f, y * f + seed * 7);
+    const [dx, dy] = [(x - 1) * 1.05, (y - 0.5) * 2.1];
+    return v * 1.5 - 0.22 - (dx * dx + dy * dy) * 0.85;
+  };
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const [u, v] = [x / H, y / H];
+      const t = thick(u, v);
+      // Brighter on the side towards the sun, at the top left.
+      const lit = clamp01(0.86 + (t - thick(u - 0.03, v - 0.02)) * 1.3);
+      img.data.set([255 * lit, 255 * min(1, lit * 1.01), 255 * min(1, lit * 1.03), 255 * ease(0, 0.42, t)], (y * W + x) * 4);
+    }
+  g.putImageData(img, 0, 0);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+
 /** Someone on foot. The moment says where they are; which way they face and how they step follow from how they move. */
 class Walker {
   turn = 0;
@@ -245,7 +273,7 @@ export class Life {
   private time = 0;
   private spots = new Marks(puffTexture(), 200);
   private rings = new Marks(ringTexture(), 40);
-  private clouds: { mesh: THREE.Group; skin: THREE.MeshStandardMaterial; x: number; z: number; lane: number }[] = [];
+  private clouds: { mesh: THREE.Mesh; skin: THREE.MeshBasicMaterial; x: number; z: number; lane: number }[] = [];
   private boats = MOORED.map(([, , color]) => models.sailboat(color));
   private rowboat = models.rowboat();
   private angler = models.person('#f2b134', '#ecd9a0', 'sunhat');
@@ -370,20 +398,14 @@ export class Life {
 
   // ---------------------------------------------------------------- always there
   private makeClouds() {
-    const depth = new THREE.MeshBasicMaterial({ colorWrite: false });
     for (const [lane, [z, , , x]] of LANES.entries()) {
-      const k = new Kit('#ffffff');
-      for (const [bx, bz, r] of [[0, 0, 0.062], [0.065, 0.012, 0.047], [-0.066, 0.008, 0.05], [0.025, -0.036, 0.044], [-0.03, 0.035, 0.042], [0.115, 0.004, 0.028], [-0.115, 0.012, 0.03]])
-        k.add(new THREE.SphereGeometry(r, 16, 12), '#ffffff', bx, 0, bz).scale.y = 0.55;
-      const geo = k.merge();
-      const skin = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#8fa6c4', emissiveIntensity: 0.35, roughness: 1, transparent: true });
-      // The first copy only fills in depth, so the see-through one doesn't show its own insides.
-      const [solid, soft] = [new THREE.Mesh(geo, depth), new THREE.Mesh(geo, skin)];
-      solid.renderOrder = 4;
-      soft.renderOrder = 5;
-      soft.castShadow = true;
-      const mesh = new THREE.Group();
-      mesh.add(solid, soft);
+      const map = cloudTexture(lane);
+      const skin = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.21).rotateX(-PI / 2), skin);
+      mesh.renderOrder = 5;
+      mesh.castShadow = true;
+      // Only its thicker parts throw a shadow.
+      mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.4, side: THREE.DoubleSide });
       this.root.add(mesh);
       this.clouds.push({ mesh, skin, x, z, lane });
     }
@@ -402,7 +424,7 @@ export class Life {
       if (!c.mesh.visible) continue;
       c.mesh.position.set(c.x, CLOUD_Y, c.z + sin(this.time * 0.1 + c.lane * 3) * 0.015);
       c.mesh.scale.setScalar(size * (0.35 + 0.65 * there));
-      c.skin.opacity = 0.58 * there;
+      c.skin.opacity = 0.8 * there;
     }
   }
   private stepBoats() {
@@ -647,9 +669,6 @@ export class Life {
     const tractor = models.tractor();
     const path = new Path([[0.43, 0.612], [0.4, 0.635], [0.35, 0.645], [0.3, 0.64], [0.17, 0.64], [0.135, 0.65], [0.128, 0.672], [0.14, 0.695], [0.17, 0.704], [0.25, 0.704], [0.27, 0.71], [0.27, 0.73], [0.25, 0.736], [0.17, 0.736], [0.135, 0.725], [0.128, 0.704], [0.14, 0.68], [0.17, 0.672], [0.28, 0.67], [0.34, 0.655], [0.39, 0.64], [0.43, 0.612]]);
     const long = 23;
-    /** The ploughed strips stand a little above the grass. */
-    const bed = heightAt(0.24, 0.72) + 0.018;
-    const ground = (x: number, z: number) => max(heightAt(x, z), lerp(0, bed, ease(0.14, 0.16, x) * ease(0.34, 0.32, x) * ease(0.62, 0.632, z) * ease(0.756, 0.744, z)));
     return {
       long,
       actors: [tractor],
@@ -657,7 +676,7 @@ export class Life {
         const u = trip(0, long, t, 1.5);
         const p = path.at(u);
         const [c, s] = [cos(p.turn) * 0.015, -sin(p.turn) * 0.015];
-        const [front, rear] = [ground(p.x + c, p.z + s), ground(p.x - c, p.z - s)];
+        const [front, rear] = [heightAt(p.x + c, p.z + s), heightAt(p.x - c, p.z - s)];
         this.put(tractor, p.x, (front + rear) / 2, p.z, p.turn, during(0, long, t, 0.7), min(1.3, this.boost));
         tractor.rotation.z = Math.atan2(front - rear, 0.03);
         motion.drive(tractor, u * path.length);
@@ -789,8 +808,8 @@ export class LifeLayer {
   private slow = { frames: 0, time: 0 };
   private shown = true;
 
-  /** `terrain` catches shadows, and `whole` (the terrain with its trees) hides what is behind it. */
-  constructor(canvas: HTMLCanvasElement, terrain: THREE.BufferGeometry, whole: THREE.BufferGeometry) {
+  /** `lake` gets moving light, `terrain` catches shadows, and `whole` (the terrain with its trees) hides what is behind it. */
+  constructor(canvas: HTMLCanvasElement, terrain: THREE.BufferGeometry, whole: THREE.BufferGeometry, lake: THREE.BufferGeometry) {
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
     this.renderer.shadowMap.enabled = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -799,7 +818,9 @@ export class LifeLayer {
     hide.renderOrder = -1;
     const shade = new THREE.Mesh(terrain, new THREE.ShadowMaterial({ opacity: 0.2, depthWrite: false }));
     shade.receiveShadow = true;
-    this.land.add(hide, shade);
+    const light = new THREE.Mesh(lake, shimmer());
+    light.renderOrder = 1;
+    this.land.add(hide, shade, light);
     this.sun.castShadow = true;
     this.sun.position.set(-0.5, 1, -0.25);
     this.sun.shadow.mapSize.set(1024, 1024);
