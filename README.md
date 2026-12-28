@@ -11,7 +11,7 @@ Keep every balance, deed and rent level on a phone, tablet or laptop, without th
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
 ![Fan made](https://img.shields.io/badge/fan--made-not%20official-CC79A7)
 
-<img src="docs/screenshots/desktop.jpg" alt="Game Night Banker on a laptop: player balances on the left, the board map on the right with each property's owner, houses and rent, and quick actions below it" width="860">
+<img src="docs/screenshots/desktop.jpg" alt="Game Night Banker on a laptop: player balances on the left, the 3D board on the right with a small building on every property and a landscape in the middle, and quick actions below it" width="860">
 
 </div>
 
@@ -24,7 +24,7 @@ The **MONOPOLY Ultimate Banking** board game comes with an electronic banking un
 **Game Night Banker** is a fan-made web app that does the unit's job. You still play on the real board, roll the real dice and move the real tokens. Instead of scanning a card, you **tap the space you landed on**, and the app takes care of the money, ownership and rent levels.
 
 > [!IMPORTANT]
-> **This is a score tracker, not a game.** You need a copy of the board game to play. The app has no board, dice, tokens or rules to learn on its own. It only replaces the banking unit's bookkeeping.
+> **This is a score tracker, not a game.** You need a copy of the board game to play, with its real board, dice and tokens. The 3D board on screen is a map of the one on your table, and the app only replaces the banking unit's bookkeeping.
 
 ### ✨ Highlights
 
@@ -32,6 +32,8 @@ The **MONOPOLY Ultimate Banking** board game comes with an electronic banking un
 |---|---|
 | 🎯 **Tap where you landed** | Each space opens a card that shows only the moves that apply, like *Buy*, *Pay rent* or *Raise rent*. |
 | 🃏 **Event cards without scanning** | Search all 23 cards by name or effect, and see exactly what will change before you confirm. |
+| 🌆 **A 3D board** | Every property has its own little neighbourhood, and the middle is a landscape of mountains, woods and a lake. [Take a look](#-the-3d-board). |
+| 🚗 **Ride along** | When a token moves, the camera drops to the street and follows it past the houses. Tap to skip ahead. |
 | 🪙 **Money you can see move** | Coins fly from the payer to the owner and balances roll up or down, so nobody has to ask what just happened. |
 | 🏠 **Board sync hints** | After every move the app tells you what to change on the physical board, e.g. *"Move the house on Boardwalk to level 3."* |
 | 📍 **Token tracking** | Every player's token shows on the map, including **Just Visiting** and jailed players. |
@@ -40,6 +42,27 @@ The **MONOPOLY Ultimate Banking** board game comes with an electronic banking un
 | 💾 **Saves itself** | Close the tab and come back later. The game picks up where you left off. |
 | 📱 **Phone, tablet or laptop** | The layout adapts to whatever's on the table. Big buttons sit in thumb reach, and the screen stays awake. |
 | 🔊 **Sounds and haptics** | Ka-chings, fanfares and a little buzz on Android. Mute them in ⚙ Settings. |
+
+---
+
+## 🌆 The 3D board
+
+The map isn't just coloured squares. All 22 properties have their own building, and the closer you get to Boardwalk, the grander they are.
+
+<div align="center">
+<img src="docs/screenshots/neighborhoods.jpg" alt="The buildings for all 22 properties grouped by colour set, from mobile homes on Mediterranean to a gold-spired skyscraper on Boardwalk" width="760">
+</div>
+
+- 🏘️ **Eight neighbourhoods.** Each colour set is a different place, from a New England fishing village to San Francisco Victorians. The set's colour shows up in doors, awnings, trim and flags.
+- 🏔️ **A landscape in the middle.** The land matches the houses beside it: desert mesas by the adobe homes, a ski mountain by the luxury ones, a palm beach by the Miami hotels, all around one lake.
+- 🚗 **Street-level rides.** When one token moves forward, the camera swoops down and follows it from the side, around the corners and back up to the board. The car bounces along the road, the ship sails a canal, and the jet and helicopter take off and land.
+- 👆 **Never in the way.** Balances and buttons stay on screen the whole time, and a tap on the view skips ahead.
+
+<div align="center">
+<img src="docs/screenshots/drive.webp" alt="Animation: the camera drops from the board to the street, follows the red car past pink hotels, adobe villas and brick row houses, then rises back to the board" width="600">
+</div>
+
+The buildings show what a property costs to buy, not its rent. Rent and house levels are on the tags beside each property.
 
 ---
 
@@ -151,7 +174,7 @@ npm run build:single  # one self-contained HTML file → dist-single/index.html
 - **`api/games/`** holds the cloud-save functions (Vercel Functions talking to Upstash's REST API). Each game is saved with a revision number, and a save based on an old revision is refused, so two devices can't overwrite each other.
 - **`src/ui/store.ts`** keeps each game on the device and in step with the cloud, checking for other devices' moves every few seconds.
 - **`src/ui/`** holds the screens: setup, board map, property and Event sheets, auction, debt, game over, and the effects layer (coins, sounds, confetti).
-- **`src/ui/three/`** is the 3D board layer (Three.js, lazy-loaded): a neighborhood on every property (`hoods.ts`), the landscape in the middle (`land.ts`), animated tokens, quick-build houses, jail bars and particle effects. When one piece moves, the camera follows it along its street (`drive.ts`); tap the view to skip ahead. Browsers without WebGL fall back to 2D sprites.
+- **`src/ui/three/`** is the 3D board layer (Three.js, lazy-loaded): a neighbourhood on every property (`hoods.ts`), the landscape in the middle (`land.ts`), animated tokens (`models.ts`), quick-build houses, jail bars and particle effects. When one piece moves, the camera follows it along its street (`drive.ts`); tap the view to skip ahead. Browsers without WebGL fall back to 2D sprites.
 - Player colours match the game's pieces: red car, blue ship, white jet, green helicopter. Every player is also shown by their token, so nothing relies on colour alone. Animations always play, even with the OS reduce-motion setting on.
 
 ### 🎬 Animation Lab
