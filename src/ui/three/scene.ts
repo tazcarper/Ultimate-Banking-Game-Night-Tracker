@@ -8,6 +8,7 @@ import { PACE, TRAVEL } from '../speed';
 import { landInSteps, landModel, type Land } from './land';
 import { Intro, Island } from './intro';
 import { LifeLayer } from './life';
+import { Signs } from './signs';
 import { foldGear, houseModel, jailModel, puffTexture, tokenModel } from './models';
 
 /**
@@ -239,6 +240,7 @@ export class BoardScene {
   /** People, boats and clouds in the landscape. */
   private alive: LifeLayer | null = null;
   private corners: THREE.Mesh[] = [];
+  private signs = new Signs();
   private hoodHome = new Map<number, { x: number; z: number; sx: number; sy: number; sz: number }>();
   private sliding = false;
   /** Copies of the building material at lower opacities, for tiles that are out of play. */
@@ -262,7 +264,7 @@ export class BoardScene {
   private last = performance.now();
   private now = 0;
   onStep: () => void = () => {};
-  onSound?: (s: 'honk' | 'horn' | 'clank' | 'click' | 'screech') => void;
+  onSound?: (s: 'honk' | 'horn' | 'clank' | 'click' | 'screech' | 'pop') => void;
   private cornerSize = 1;
   /** How far the jail building has grown, 0 to 1. */
   private jailUp = 0;
@@ -300,12 +302,17 @@ export class BoardScene {
     rim.position.set(600, 400, 600);
     this.scene.add(rim);
 
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: SHADE }));
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: SHADE, depthWrite: false }));
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.receiveShadow = true;
     this.scene.add(this.ground);
 
     this.loop = this.loop.bind(this);
+    this.scene.add(this.signs.root);
+    this.signs.onPop = (x, z, size) => {
+      this.onSound?.('pop');
+      this.puff(x, size * 0.3, z, { n: 8, ring: true, size: size * 0.22, spread: size * 1.6, up: 5, life: 0.5, opacity: 0.8 });
+    };
     this.raf = requestAnimationFrame(this.loop);
   }
 
@@ -376,6 +383,7 @@ export class BoardScene {
     this.landscape?.userData.dispose();
     this.scenery?.dispose();
     this.island?.dispose();
+    this.signs.dispose();
     this.renderer.dispose();
   }
 
@@ -466,6 +474,7 @@ export class BoardScene {
 
   /** Put every neighborhood on its lot. Models are built once and moved when the board resizes. */
   setHoods(lots: Lot[]) {
+    this.signs.resize(this.w);
     for (const l of lots) {
       const m = this.hood(l.space, l.deed);
       m.position.set(this.wx(l.x), 0, this.wz(l.y));
@@ -507,6 +516,11 @@ export class BoardScene {
     });
   }
 
+  /** Put a For Sale sign on these spaces and no others: after `delay` ms, or at once without it. */
+  setForSale(spaces: Set<number>, delay?: number) {
+    this.signs.set(spaces, delay === undefined ? undefined : this.now + delay);
+  }
+
   /** Move the buildings along with their tiles, or put them all back with null. */
   slideHoods(slides: Slide[] | null) {
     if (!slides && !this.sliding) return;
@@ -519,6 +533,7 @@ export class BoardScene {
       m.scale.set(home.sx * scale, home.sy * scale, home.sz * scale);
       m.material = this.fainter(opacity);
       m.castShadow = opacity > 0.6;
+      this.signs.slide(space, dx, dy, opacity < 0.95);
     }
     this.corners.forEach((m) => (m.material = this.fainter(slides ? 0.3 : 1)));
   }
@@ -653,6 +668,7 @@ export class BoardScene {
       board,
     );
     this.island = null;
+    this.signs.root.visible = false;
     this.intro = { show, onDone };
     return true;
   }
@@ -665,6 +681,9 @@ export class BoardScene {
     if (!i) return;
     this.intro = null;
     i.show.finish();
+    // The signs go up once the board has settled.
+    this.signs.root.visible = true;
+    this.signs.plant(this.now);
     this.setRatio(baseRatio());
     if (this.view) {
       this.viewKey = '';
@@ -769,6 +788,7 @@ export class BoardScene {
   /** Bring houses waiting for the token forward, when its trip has been cut short. */
   private pull(ms: number) {
     for (const b of this.builds) if (b.start > this.now) b.start = Math.max(this.now, b.start - ms);
+    this.signs.pull(this.now, ms);
   }
   private setRatio(ratio: number) {
     if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
@@ -1175,6 +1195,7 @@ export class BoardScene {
     this.stepBuilds(dt);
     this.stepJail();
     this.stepJailHouse(dt);
+    this.signs.step(dt, this.now, this.drive?.run.near ?? 0);
     this.stepParticles(dt);
     this.stepSkids(dt);
     this.stepDrive(dt, raw);
