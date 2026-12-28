@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { BOARD, COLOR_HEX, DEED_BY_ID, DEED_SPACE, JAIL_SPACE } from '../data/game';
-import type { GameState } from '../engine/engine';
+import { ownedBy, standings, type GameState } from '../engine/engine';
 import { TokenSprite, restFacing } from './TokenSprite';
 import { takeBoard } from './warm';
 import type { BoardScene, Lot, Slide, TokenInfo, View } from './three/scene';
@@ -88,11 +88,14 @@ function lots(board: HTMLElement): Lot[] {
 
 /** The slight lean of the board. The same numbers drive the CSS transform and the 3D camera. */
 const TILT = 22;
-export function boardView(size: number, spin = 0): View {
+/** Once the game is over the board lies flatter, reaching away behind the scoreboard. */
+const OVER_TILT = 40;
+export function boardView(size: number, spin = 0, over = false): View {
+  const tilt = over ? OVER_TILT : TILT;
   const eye = size * 5;
   // Push the board back until its near edge is as wide on screen as the space it has.
-  const back = Math.sin(TILT * (Math.PI / 180)) * (size / 2);
-  return { tilt: TILT, spin, eye, back, pad: size * 0.08 };
+  const back = Math.sin(tilt * (Math.PI / 180)) * (size / 2);
+  return { tilt, spin, eye, back, pad: size * 0.08, dusk: over };
 }
 
 /** Where each building's tile has got to: tiles slide, shrink and dim while an Event card is being played. */
@@ -152,7 +155,7 @@ function webglAvailable() {
     return false;
   }
 }
-const USE_3D = webglAvailable();
+export const USE_3D = webglAvailable();
 
 /** Centre and diameter of each player's (invisible) token slot, for the 3D layer to aim at. */
 function tokenInfos(board: HTMLElement, state: GameState): TokenInfo[] {
@@ -182,6 +185,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
   const [drops, setDrops] = useState<Drop[]>([]);
   const [host, setHost] = useState<HTMLElement | null>(null);
   const scene = useRef<BoardScene | null>(null);
+  const refit = useRef(() => {});
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -215,7 +219,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
       });
       sc.provider = () => tokenInfos(board, stateRef.current);
       const fit = () => {
-        const view = boardView(board.clientWidth, Number(board.dataset.spin ?? 0));
+        const view = boardView(board.clientWidth, Number(board.dataset.spin ?? 0), !!stateRef.current.over);
         const stage = board.parentElement!;
         stage.style.setProperty('--eye', `${view.eye}px`);
         stage.style.setProperty('--back', `${-view.back}px`);
@@ -239,7 +243,21 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         if (corner) sc.setCorners(board.clientWidth / 2 - corner.w * 0.86, corner.w * 0.37);
         sc.sync(tokenInfos(board, stateRef.current));
       };
-      fit();
+      const party = () => {
+        const s = stateRef.current;
+        const { id, color } = standings(s)[0].player;
+        sc.celebrate(
+          s.over && {
+            winner: id,
+            color,
+            homes: ownedBy(s, id).map((d) => DEED_SPACE[d]),
+            front: () => document.querySelector('.scorecard')?.getBoundingClientRect(),
+          },
+        );
+        fit();
+      };
+      party();
+      refit.current = party;
       sc.wake();
       // The drive's scenery takes a moment to build, so do it while nothing is happening.
       let idle = 0;
@@ -275,6 +293,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         host.replaceChildren();
         window.clearTimeout(idle);
         scene.current = null;
+        refit.current = () => {};
       };
     };
     // Not at once: in development React runs this twice, and the first run mustn't take the board.
@@ -284,6 +303,10 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
       cleanup();
     };
   }, [host, board]);
+
+  // The celebration starts when the game ends, and stops if that is undone.
+  const over = !!state.over;
+  useLayoutEffect(() => refit.current(), [over]);
 
   // Every render: re-aim tokens at their slots (stacks shift, the current token grows).
   useLayoutEffect(() => {
@@ -333,7 +356,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
     const sc = scene.current;
     // One piece on the move gets the street-level drive. Everyone moving at once, or being sent to
     // Jail, is best seen from above.
-    const driven = sc && newMoves.length === 1 && !newMoves[0].fly ? newMoves[0] : null;
+    const driven = sc && newMoves.length === 1 && !newMoves[0].fly && !state.over ? newMoves[0] : null;
     const drives = !!driven && sc!.startDrive(driven.player, driven.path[0], driven.path[driven.path.length - 1]);
     const moveTime = Math.max(0, ...newMoves.map((m) => (drives ? sc!.driveMs(state.players[m.player].token, m.path[0], m.path[m.path.length - 1]) : sc ? sc.tripMs(m.path.length - 1, m.fly, state.players[m.player].token) : moveDuration(m))));
 

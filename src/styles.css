@@ -2590,6 +2590,41 @@ h3 {
   pointer-events: none;
 }
 
+/* ---------- Game over ---------- */
+/* The board fills the window behind the final scoreboard, at dusk. The 3D scene has its own evening
+   light (see `resize` in scene.ts); here the page's flat tiles are dimmed to match. */
+.game.over .board-stage {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: max(100vw, 125dvh);
+  max-width: none;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: fadeIn 1.2s ease both;
+}
+.game.over .board {
+  filter: brightness(0.42) saturate(0.85);
+}
+.game.over :is(.board-center, .house-slot) {
+  visibility: hidden;
+}
+.game.over .gameover {
+  position: relative;
+}
+/* Where the scoreboard takes the full width, the far side of the board shows above it. */
+@media (max-width: 760px) and (orientation: portrait) {
+  .game.over .board-stage {
+    width: 165vw;
+    top: calc(165vw * 0.37 + 5dvh);
+  }
+  .game.over .gameover {
+    padding-top: 25dvh;
+    place-items: start center;
+  }
+}
+
 /* ---------- Animation Lab ---------- */
 .lab {
   min-height: 100dvh;
