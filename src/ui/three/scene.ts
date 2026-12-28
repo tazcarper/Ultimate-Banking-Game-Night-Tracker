@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { hoodModel, material, parkModel } from './hoods';
 import { dressUp, wind } from './surfaces';
 import { FAR_FOG, SKY, LAP, Scenery, StreetDrive, at as roadAt, cornerModel, driveMs, routeTo, type Home, type TokenKind } from './drive';
+import { BOARD } from '../../data/game';
 import type { Sfx } from '../sound';
 import { PACE, TRAVEL } from '../speed';
-import { landModel, type Land } from './land';
-import { Intro } from './intro';
+import { landInSteps, landModel, type Land } from './land';
+import { Intro, Island } from './intro';
 import { LifeLayer } from './life';
 import { foldGear, houseModel, jailModel, puffTexture, tokenModel } from './models';
 
@@ -220,6 +221,10 @@ interface Build {
   sound: (s: 'pop' | 'thud' | 'down') => void;
 }
 
+/** The ring under the piece whose turn it is. */
+const ringModel = (color: string) =>
+  new THREE.Mesh(new THREE.RingGeometry(0.62, 0.74, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false }));
+
 export class BoardScene {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -240,6 +245,10 @@ export class BoardScene {
   private faint = new Map<number, THREE.Material>();
   private scenery: Scenery | null = null;
   private drive: { run: StreetDrive; tok: Tok; wait: number; onDone?: () => void } | null = null;
+  /** Made ahead for the entrance. */
+  private island: Island | null = null;
+  /** Made ahead, and not on a page yet: nothing to draw. */
+  private parked = false;
   private intro: { show: Intro; onDone: () => void } | null = null;
   /** Told about every frame of a drive, and null when it is over. */
   onDrive?: (frame: DriveFrame | null) => void;
@@ -273,7 +282,7 @@ export class BoardScene {
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(baseRatio());
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap; // soft; set outright, or prebuild prepares every material for another kind
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -300,6 +309,64 @@ export class BoardScene {
     this.raf = requestAnimationFrame(this.loop);
   }
 
+  get canvas() {
+    return this.renderer.domElement;
+  }
+
+  /**
+   * Make everything a new game needs before there is a page to show it on, down to one small picture so
+   * that the graphics card is ready too. `pause` is called between short pieces of work. The board's own
+   * size comes later, with `resize`; `wake` starts the drawing.
+   */
+  async prebuild(pause: () => Promise<void>, small: boolean) {
+    this.parked = true;
+    for (const [space, s] of BOARD.entries()) {
+      if (space % 9) this.hood(space, s.kind === 'property' ? s.deed : null);
+      await pause();
+    }
+    const work = landInSteps(this.renderer, small);
+    for (;;) {
+      const { done, value } = work.next();
+      if (done) {
+        this.landscape = value;
+        break;
+      }
+      await pause();
+    }
+    this.addCorners();
+    await pause();
+    this.island = new Island();
+    const pieces = new THREE.Group();
+    for (const token of ['car', 'ship', 'jet', 'helicopter']) pieces.add(tokenModel(token));
+    pieces.add(ringModel('#ffffff'), new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTexture(), transparent: true, depthWrite: false })));
+    await pause();
+    const size = 128;
+    this.resize(size, size, { tilt: 22, spin: 0, eye: size * 5, back: size * 0.19, pad: size * 0.08 });
+    const extras = [this.landscape, this.island.root, pieces];
+    this.landscape.scale.setScalar(size * 0.37);
+    [this.island.root, pieces].forEach((o) => o.scale.setScalar(size));
+    this.scene.add(...extras);
+    await this.renderer.compileAsync(this.scene, this.camera);
+    // One part at a time: the first picture of each is the slow one.
+    const parts = this.scene.children.flatMap((o) => (extras.includes(o as THREE.Group) ? o.children : [o])).filter((o) => o.visible && !(o as THREE.Light).isLight);
+    parts.forEach((o) => (o.visible = false));
+    for (const o of parts) {
+      o.visible = true;
+      this.renderer.render(this.scene, this.camera);
+      o.visible = false;
+      await pause();
+    }
+    parts.forEach((o) => (o.visible = true));
+    this.scene.remove(...extras);
+    await pause();
+    if (this.enliven(document.createElement('canvas'), size * 0.74)) await this.alive!.prepare(this.camera);
+  }
+  /** Start drawing a board made ahead. */
+  wake() {
+    this.parked = false;
+    this.last = performance.now();
+  }
+
   dispose() {
     this.stopIntro();
     cancelAnimationFrame(this.raf);
@@ -308,6 +375,7 @@ export class BoardScene {
     this.alive?.dispose();
     this.landscape?.userData.dispose();
     this.scenery?.dispose();
+    this.island?.dispose();
     this.renderer.dispose();
   }
 
@@ -380,15 +448,16 @@ export class BoardScene {
     this.renderer.render(this.scene, this.camera);
   }
 
-  /** Bring the landscape to life, on another canvas just above its picture. */
-  enliven(canvas: HTMLCanvasElement, inner: number) {
-    if (!this.landscape || !this.view) return;
+  /** Bring the landscape to life, on another canvas for just above its picture: `canvas`, or the one it has already. */
+  enliven(canvas: HTMLCanvasElement, inner: number): HTMLCanvasElement | null {
+    if (!this.landscape || !this.view) return null;
     try {
       this.alive ??= new LifeLayer(canvas, this.landscape.userData.terrain, this.landscape.userData.whole, this.landscape.userData.lake);
     } catch {
-      return; // no second WebGL context: the landscape simply holds still
+      return null; // no second WebGL context: the landscape simply holds still
     }
     this.alive.resize(this.w + this.view.pad * 2, this.h + this.view.pad * 2, baseRatio(), inner / 2);
+    return this.alive.canvas;
   }
   /** Play one of life's moments now, for screenshots and test clips. */
   moment(name: string) {
@@ -398,12 +467,7 @@ export class BoardScene {
   /** Put every neighborhood on its lot. Models are built once and moved when the board resizes. */
   setHoods(lots: Lot[]) {
     for (const l of lots) {
-      let m = this.hoods.get(l.space);
-      if (!m) {
-        m = l.deed === null ? parkModel() : hoodModel(l.deed);
-        this.hoods.set(l.space, m);
-        this.scene.add(m);
-      }
+      const m = this.hood(l.space, l.deed);
       m.position.set(this.wx(l.x), 0, this.wz(l.y));
       m.rotation.y = l.turn * D2R;
       const k = Math.min(l.along / 2, l.deep);
@@ -412,21 +476,34 @@ export class BoardScene {
     }
   }
 
+  private hood(space: number, deed: number | null) {
+    let m = this.hoods.get(space);
+    if (!m) {
+      m = deed === null ? parkModel() : hoodModel(deed);
+      this.hoods.set(space, m);
+      this.scene.add(m);
+    }
+    return m;
+  }
+
   /** The buildings on the four corner squares. `reach` is their distance from the middle, both ways. */
   setCorners(reach: number, size: number) {
     this.cornerSize = size;
-    if (!this.corners.length)
-      this.corners = [0, 1, 2, 3].map((side) => {
-        const m = new THREE.Mesh(cornerModel(side), material);
-        m.castShadow = m.receiveShadow = true;
-        this.scene.add(m);
-        return m;
-      });
+    if (!this.corners.length) this.addCorners();
     this.corners.forEach((m, side) => {
       const turn = -side * 90 * D2R;
       m.position.set(reach, 0, reach).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
       m.rotation.y = turn + 45 * D2R; // facing out over the corner
       m.scale.setScalar(size);
+    });
+  }
+
+  private addCorners() {
+    this.corners = [0, 1, 2, 3].map((side) => {
+      const m = new THREE.Mesh(cornerModel(side), material);
+      m.castShadow = m.receiveShadow = true;
+      this.scene.add(m);
+      return m;
     });
   }
 
@@ -490,10 +567,7 @@ export class BoardScene {
     squash.add(model);
     lift.add(squash);
     root.add(lift);
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.62, 0.74, 40),
-      new THREE.MeshBasicMaterial({ color: info.color, transparent: true, opacity: 0.9, depthWrite: false }),
-    );
+    const ring = ringModel(info.color);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.5;
     root.add(ring);
@@ -567,6 +641,7 @@ export class BoardScene {
         scene: this.scene,
         camera: this.camera,
         land: landscape,
+        island: this.island ?? new Island(),
         tokens: () => [...this.toks.values()].filter((t) => t.info.visible).map((t) => ({ root: t.root, lift: t.lift, ring: t.ring, size: t.info.size, land: () => this.thump(t) })),
         sound,
         w: this.w,
@@ -577,6 +652,7 @@ export class BoardScene {
       stage,
       board,
     );
+    this.island = null;
     this.intro = { show, onDone };
     return true;
   }
@@ -1083,14 +1159,15 @@ export class BoardScene {
   private loop(now: number) {
     this.raf = requestAnimationFrame(this.loop);
     // Scene time runs on its own clock so it can be slowed down or paused (Animation Lab).
-    const raw = (now - this.last) / 1000;
+    // A frame can carry a time from just before `wake`, so never run backwards.
+    const raw = Math.max(0, (now - this.last) / 1000);
     const real = Math.min(0.05, raw);
     this.last = now;
     // Trips are written at a gentler pace than they play.
     const pace = [...this.toks.values()].some((t) => t.trip) ? PACE : 1;
     const dt = this.paused ? 0 : real * this.timeScale * pace;
     this.now += dt * 1000;
-    if (!this.w) return;
+    if (!this.w || this.parked) return;
     wind.value += this.paused ? 0 : real;
     this.stepChimneys(dt);
     if (this.provider && this.frame++ % 6 === 0) this.sync(this.provider());

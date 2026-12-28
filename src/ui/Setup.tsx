@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PlayerSetup } from '../engine/engine';
 import { TOKENS } from './common';
 import { armIntro } from './intro';
@@ -6,6 +6,7 @@ import { play } from './sound';
 import { ShareSheet } from './Share';
 import { TokenSprite } from './TokenSprite';
 import { TurnOrder } from './TurnOrder';
+import { warmBoard } from './warm';
 
 export function Setup({ id, name, onStart, onBack }: { id: string; name: string; onStart: (p: PlayerSetup[]) => void; onBack: () => void }) {
   const [sharing, setSharing] = useState(false);
@@ -14,6 +15,9 @@ export function Setup({ id, name, onStart, onBack }: { id: string; name: string;
   const [names, setNames] = useState<Record<string, string>>({});
   // Set once everyone has a piece, which moves on to drawing who goes first.
   const [players, setPlayers] = useState<PlayerSetup[] | null>(null);
+
+  // For anyone who came straight here: the home screen has usually started on the 3D board already.
+  useEffect(warmBoard, []);
 
   const toggle = (id: string) => {
     play(order.includes(id) ? 'tap' : 'pick');
