@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BOARD, COLOR_HEX, DEED_BY_ID } from '../../data/game';
-import { Kit, material } from './hoods';
+import { Kit } from './hoods';
 
 /**
  * The street-level drive: the camera swoops from the normal view down to the kerb, follows the
- * token side-on along its street, then pulls back out to the board. At each corner it lifts for a
- * moment and the board swings round, so the side being driven always faces the viewer.
+ * token side-on along its street, then pulls back out to the board. At each corner the board swings
+ * round under a steady camera, so the side being driven always faces the viewer.
  *
  * Depth comes from real distance, not from sliding pictures. Each layer below stands at its own
  * distance from the camera, so everything passes at its own speed:
@@ -18,33 +18,37 @@ import { Kit, material } from './hoods';
  *   6 the far side of the board, seen from behind and enlarged so it reads as a skyline
  *   7 hills   8 clouds (slowest)
  *
- * The route is one loop, measured in px from the start of the bottom side; see `routeTo`.
- *
- * PROTOTYPE: nothing in the game uses it yet.
+ * Everything here is measured on a board `W` units across, and the whole drive is scaled to the board
+ * on screen. The route is one loop, in units from the start of the bottom side; see `routeTo`.
  */
 export interface DriveStage {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   sun: THREE.DirectionalLight;
   hoods: Map<number, THREE.Mesh>;
-  /** The token's model, with its `userData.wheels`. */
+  /** The token's model, with its `userData.wheels`. The drive moves it, inside `scenery.root`. */
   model: THREE.Object3D;
   /** The inner landscape, sized to the board. */
   land: THREE.Mesh;
+  scenery: Scenery;
   /** Board size in px. */
   w: number;
-  h: number;
-  /** Picture of the flat board, so the zoom starts and ends on the board the players know. */
-  board: THREE.Texture;
 }
 
 const IN = 1.5;
 const OUT = 1.6;
 const PULL_AWAY = 1.1; // the token sets off while the camera is still coming down
+const W = 822;
 const LANE = 27; // the token's distance from the board's edge
 const BEND = 48; // corner radius of the token's route
 const QUARTER = Math.PI / 2;
-const SKY = '#bfe3f7';
+/** Length of one straight, of a side with its corner, and of a full lap. */
+const STRAIGHT = W - 2 * (LANE + BEND);
+const SIDE = STRAIGHT + QUARTER * BEND;
+export const LAP = 4 * SIDE;
+/** Fog this far off is no fog. It is never removed, because that would recompile every material. */
+export const FAR_FOG = 1e6;
+export const SKY = '#bfe3f7';
 /** Cruising height of the aircraft, and how long the helicopter takes to come down. */
 const CRUISE = 62;
 const HELI_LAND = 1.8;
@@ -58,102 +62,66 @@ const rand = (n: number) => {
   return s - Math.floor(s);
 };
 
-type TokenKind = 'car' | 'ship' | 'jet' | 'helicopter';
+export type TokenKind = 'car' | 'ship' | 'jet' | 'helicopter';
 
-interface Shot {
-  target: THREE.Vector3;
-  /** Lean from straight down (rad), eye distance, and world height filling the frame. */
+/** How the board is seen when nothing is moving: lean from straight down (rad), eye distance, and
+ * the height of board that fills the canvas, both in px. */
+export interface Home {
   lean: number;
   dist: number;
   frame: number;
 }
 
-/** How far along the loop a space lies, on a square board `w` px across. */
-export function routeTo(space: number, w: number) {
-  const straight = w - 2 * (LANE + BEND);
+/** How far along the loop a space lies. */
+export function routeTo(space: number) {
   const side = Math.floor(space / 9);
-  const start = side * (straight + QUARTER * BEND);
+  const start = side * SIDE;
   const i = space % 9;
   if (i === 0) return start - (side ? (QUARTER * BEND) / 2 : 0);
-  const cell = (w - 8) / 10.7;
+  const cell = (W - 8) / 10.7;
   return start + 4 + cell * (1.35 + i - 0.5) - LANE - BEND;
 }
+/** Direction of travel at `d` along the loop: 0 along the bottom, a quarter turn more per side. */
+function heading(d: number) {
+  const q = Math.floor(d / SIDE);
+  return (q + Math.max(0, (d - q * SIDE - STRAIGHT) / (SIDE - STRAIGHT))) * QUARTER;
+}
+/** Which way the camera faces: the heading, eased in before each corner and out after it. */
+function facing(d: number) {
+  let sum = 0;
+  let weight = 0;
+  for (let i = -20; i <= 20; i++) {
+    const k = 1 + Math.cos((i / 21) * Math.PI);
+    sum += heading(d + i * 6.5) * k;
+    weight += k;
+  }
+  return sum / weight;
+}
+/** Point on the loop, `out` towards the outside of the board from the token's line. */
+export function at(d: number, out = 0, y = 0) {
+  const q = Math.floor(d / SIDE);
+  const u = d - q * SIDE;
+  const half = STRAIGHT / 2;
+  const bend = Math.max(0, (u - STRAIGHT) / BEND);
+  const x = bend ? -half - Math.sin(bend) * (BEND + out) : half - u;
+  const z = half + Math.cos(bend) * (BEND + out);
+  return new THREE.Vector3(x, y, z).applyAxisAngle(UP, -q * QUARTER);
+}
 
-export class StreetDrive {
-  readonly duration: number;
-  private root = new THREE.Group();
-  private fades: THREE.MeshStandardMaterial[] = [];
+/**
+ * Everything the drive adds around the board: ground, road and canal, front yards, fence, hills and
+ * clouds. Built once and kept, hidden, between drives.
+ */
+export class Scenery {
+  readonly root = new THREE.Group();
+  readonly road = new THREE.Group();
+  readonly canal = new THREE.Group();
+  readonly sky = new THREE.Group();
+  readonly lowClouds = new THREE.Group();
+  readonly fades: THREE.MeshStandardMaterial[] = [];
+  readonly dust: { m: THREE.Mesh; mat: THREE.MeshStandardMaterial }[] = [];
   private mats = new Map<string, THREE.MeshStandardMaterial>();
-  private dust: { m: THREE.Mesh; mat: THREE.MeshStandardMaterial }[] = [];
-  private lane: number;
-  /** Length of one straight, and of a side with its corner. */
-  private straight: number;
-  private side: number;
   private parent: THREE.Object3D = this.root;
-  private driveTime: number;
-  private wheelR: number;
-  private landY = 1;
-  private corners: THREE.Mesh[] = [];
-  private flies: boolean;
-  private start: number;
-  private hoodY = new Map<THREE.Mesh, { y: number; side: number }>();
-  private fog = new THREE.Fog(SKY, 480, 2300);
-
-  constructor(
-    private s: DriveStage,
-    /** Distances along the loop, from `routeTo`. Add `lap` for each time round. */
-    private from: number,
-    private to: number,
-    private token: TokenKind = 'car',
-    private size = token === 'jet' ? 54 : 46,
-    pace = { car: 118, ship: 92, jet: 112, helicopter: 112 }[token],
-  ) {
-    this.lane = s.w / 2 - LANE;
-    this.straight = 2 * (this.lane - BEND);
-    this.side = this.straight + QUARTER * BEND;
-    this.flies = token === 'jet' || token === 'helicopter';
-    this.driveTime = Math.max(this.flies ? 3.4 : 2.2, (to - from) / pace);
-    // The helicopter lifts off before it sets out, and comes straight down once it has arrived.
-    this.start = PULL_AWAY + (token === 'helicopter' ? 0.8 : 0);
-    const end = this.start + this.driveTime;
-    // Aircraft are down and still before the camera leaves; the car and ship are left mid-stop.
-    this.duration = this.flies ? end + (token === 'helicopter' ? HELI_LAND - 0.35 : 0) + 0.4 + OUT : end + OUT * 0.75;
-    this.wheelR = size * 0.122;
-    this.build();
-    s.scene.add(this.root);
-    for (const [space, m] of s.hoods) this.hoodY.set(m, { y: m.scale.y, side: Math.floor(space / 9) });
-  }
-
-  /** Length of one full lap. */
-  get lap() {
-    return 4 * this.side;
-  }
-  /** Direction of travel at `d` px along the loop: 0 along the bottom, a quarter turn more per side. */
-  private heading(d: number) {
-    const q = Math.floor(d / this.side);
-    return (q + Math.max(0, (d - q * this.side - this.straight) / (this.side - this.straight))) * QUARTER;
-  }
-  /** Which way the camera faces: the heading, eased in before each corner and out after it. */
-  private facing(d: number) {
-    let sum = 0;
-    let weight = 0;
-    for (let i = -20; i <= 20; i++) {
-      const k = 1 + Math.cos((i / 21) * Math.PI);
-      sum += this.heading(d + i * 6.5) * k;
-      weight += k;
-    }
-    return sum / weight;
-  }
-  /** Point on the loop, `out` px towards the outside of the board from the token's line. */
-  private at(d: number, out = 0, y = 0) {
-    const q = Math.floor(d / this.side);
-    const u = d - q * this.side;
-    const half = this.straight / 2;
-    const bend = Math.max(0, (u - this.straight) / BEND);
-    const x = bend ? -half - Math.sin(bend) * (BEND + out) : half - u;
-    const z = half + Math.cos(bend) * (BEND + out);
-    return new THREE.Vector3(x, y, z).applyAxisAngle(UP, -q * QUARTER);
-  }
 
   private mat(color: string) {
     let m = this.mats.get(color);
@@ -180,7 +148,7 @@ export class StreetDrive {
   /** A band of ground following the loop, between two distances from the token's line. */
   private ring(from: number, to: number, color: string, y: number) {
     const outline = <T extends THREE.Path>(path: T, out: number) => {
-      const [a, r] = [this.straight / 2, BEND + out];
+      const [a, r] = [STRAIGHT / 2, BEND + out];
       path.moveTo(a, a + r);
       for (const [x, z, start] of [[-a, a, QUARTER], [-a, -a, 2 * QUARTER], [a, -a, 3 * QUARTER], [a, a, 0]]) path.absarc(x, z, r, start, start + QUARTER, false);
       return path;
@@ -202,30 +170,26 @@ export class StreetDrive {
     if (banner) this.put(new THREE.BoxGeometry(h * 0.12, h * 0.26, 0.6), banner, x + h * 0.075, h * 0.72, z);
   }
 
-  private build() {
-    const { w, h, board } = this.s;
-    const edge = h / 2;
-    // The board as the players know it. The painted ground below fades in over it.
-    const flat = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: board, toneMapped: false }));
-    flat.rotation.x = -Math.PI / 2;
-    flat.position.y = -0.6;
-    this.root.add(flat);
-
+  constructor() {
+    const edge = W / 2;
     // Ground: park, pavement, road, near verge.
     this.slab(12000, 12000, '#8ab865', 0, -0.4, 0);
     this.ring(-33.5, -24.5, '#d5cfc2', 0.1);
-    // The ship gets a canal where the others get a road.
-    const canal = this.token === 'ship';
-    this.ring(-25, 47, canal ? '#3f9fd0' : '#4a505c', 0);
     this.ring(46.5, 55.5, '#d5cfc2', 0.1);
-    for (let d = 0, i = 0; d < this.lap; d += 28, i++) {
-      const dash = this.slab(canal ? 9 + rand(i) * 12 : 13, 1.3, canal ? '#a9dcf0' : '#f4d35e', 0, 0, 0);
-      dash.position.copy(this.at(d, 15 + (canal ? (rand(i + 70) - 0.5) * 50 : 0), 0.2));
-      dash.rotation.z = -this.heading(d);
+    // The ship gets a canal where the others get a road.
+    for (const [canal, group] of [[false, this.road], [true, this.canal]] as const) {
+      this.root.add(group);
+      this.parent = group;
+      this.ring(-25, 47, canal ? '#3f9fd0' : '#4a505c', 0);
+      for (let d = 0, i = 0; d < LAP; d += 28, i++) {
+        const dash = this.slab(canal ? 9 + rand(i) * 12 : 13, 1.3, canal ? '#a9dcf0' : '#f4d35e', 0, 0, 0);
+        dash.position.copy(at(d, 15 + (canal ? (rand(i + 70) - 0.5) * 50 : 0), 0.2));
+        dash.rotation.z = -heading(d);
+      }
     }
 
     // 3: each property's front yard, and lamp posts flying its color.
-    const cell = (w - 8) / 10.7;
+    const cell = (W - 8) / 10.7;
     for (let n = 0; n < BOARD.length; n++) {
       const i = n % 9;
       if (i === 0) {
@@ -236,7 +200,7 @@ export class StreetDrive {
         continue;
       }
       const space = BOARD[n];
-      const x = w / 2 - 4 - cell * 1.35 - cell * (i - 0.5);
+      const x = W / 2 - 4 - cell * 1.35 - cell * (i - 0.5);
       const color = space.kind === 'property' ? COLOR_HEX[DEED_BY_ID[space.deed].color] : space.kind === 'event' ? '#f5c84c' : '#56b4e9';
       this.lamp(x + cell * 0.48, edge - 55, 38, color);
       const z = edge - 62;
@@ -259,13 +223,10 @@ export class StreetDrive {
 
     this.parent = this.root;
 
-    // 5: the landscape, already part of the scene.
-    this.landY = this.s.land.scale.y;
-
     // 7 and 8: hills and clouds, all the way round.
     for (let i = 0; i < 26; i++) {
       const a = ((i + rand(i) * 0.4) / 26) * Math.PI * 2;
-      const r = h / 2 + 720 + rand(i + 4) * 260;
+      const r = W / 2 + 720 + rand(i + 4) * 260;
       const hill = this.put(new THREE.SphereGeometry(1, 24, 12), i % 2 ? '#7fae8a' : '#92bd97', Math.sin(a) * r, -40, Math.cos(a) * r, false);
       hill.scale.set(330, 190 + rand(i + 8) * 130, 120);
       hill.rotation.y = a;
@@ -280,15 +241,13 @@ export class StreetDrive {
         g.add(p);
       }
       const a = ((i + rand(i) * 0.5) / 26) * Math.PI * 2;
-      g.position.set(Math.sin(a) * (h / 2 + 1150), 430 + rand(i + 2) * 190, Math.cos(a) * (h / 2 + 1150));
+      g.position.set(Math.sin(a) * (W / 2 + 1150), 430 + rand(i + 2) * 190, Math.cos(a) * (W / 2 + 1150));
       g.rotation.y = a;
       g.scale.setScalar(1 + rand(i + 6) * 0.6);
-      g.userData.cloud = true;
-      this.root.add(g);
+      this.sky.add(g);
     }
     // Aircraft also pass small clouds at their own height, behind the neighborhoods.
-    if (this.flies)
-      for (let i = 0; i < 28; i++) {
+    for (let i = 0; i < 28; i++) {
         const g = new THREE.Group();
         for (const [x, y, r] of [[-11, 0, 7], [0, 3, 10], [12, 0, 7]]) {
           const p = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), cloudMat);
@@ -296,25 +255,25 @@ export class StreetDrive {
           p.scale.y = 0.6;
           g.add(p);
         }
-        g.position.copy(this.at((i / 28) * this.lap, -73 - rand(i + 32) * 120, 118 + rand(i + 31) * 26));
-        g.rotation.y = -this.heading((i / 28) * this.lap);
-        g.userData.cloud = true;
-        this.root.add(g);
+        g.position.copy(at((i / 28) * LAP, -73 - rand(i + 32) * 120, 118 + rand(i + 31) * 26));
+        g.rotation.y = -heading((i / 28) * LAP);
+        this.lowClouds.add(g);
       }
+    this.root.add(this.sky, this.lowClouds);
     this.settle();
+    this.root.visible = false;
     // Puffs of dust, spray, vapor or rotor wash.
     for (let i = 0; i < 18; i++) {
       const mat = new THREE.MeshStandardMaterial({ color: '#e9e3d6', transparent: true, depthWrite: false });
-      if (this.token === 'jet' || canal) mat.color.set('#ffffff'), mat.emissive.set('#8a98a5');
       const m = new THREE.Mesh(new THREE.SphereGeometry(1, 9, 7), mat);
       this.root.add(m);
       this.dust.push({ m, mat });
     }
   }
 
-  /** 1: what stands between the camera and the road on one side, and the building on its corner. */
+  /** 1: what stands between the camera and the road on one side. */
   private roadside(side: number) {
-    const edge = this.s.h / 2;
+    const edge = W / 2;
     for (let i = -5; i < 6; i++) {
       const n = i + side * 23;
       this.bush(i * 97 + rand(n) * 40, edge + 92 + rand(n + 50) * 26, 7 + rand(n + 9) * 4, i % 2 ? '#3f7f45' : '#5c9a4d');
@@ -325,15 +284,6 @@ export class StreetDrive {
     const gap = reach / Math.round(reach / 22);
     for (let x = -reach; x < reach - 1; x += gap) this.put(new THREE.BoxGeometry(1.8, 8, 1.8), '#f3efe4', x, 4, reach);
     for (const y of [3, 6.4]) this.put(new THREE.BoxGeometry(2 * reach, 1.2, 0.8), '#f3efe4', 0, y, reach);
-
-    const m = new THREE.Mesh(cornerModel(side), material);
-    m.castShadow = m.receiveShadow = true;
-    // The corner before this side, turned diagonally outwards.
-    m.position.set(edge - 88, 0, edge - 88);
-    m.rotation.y = QUARTER / 2;
-    m.scale.setScalar(44);
-    this.corners.push(m);
-    this.parent.add(m);
   }
 
   /** Join everything that never moves into one mesh per color, so a full lap stays cheap to draw. */
@@ -343,16 +293,161 @@ export class StreetDrive {
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh || !this.fades.includes(m.material as THREE.MeshStandardMaterial)) return;
-      const key = (m.material as THREE.Material).uuid + m.castShadow;
+      // The road and the canal take turns, so they stay apart.
+      const home = [this.road, this.canal].find((g) => g === m.parent) ?? this.root;
+      const key = [home.uuid, (m.material as THREE.Material).uuid, m.castShadow].join();
       groups.set(key, [...(groups.get(key) ?? []), m]);
     });
     for (const list of groups.values()) {
       const joined = new THREE.Mesh(mergeGeometries(list.map((m) => m.geometry.applyMatrix4(m.matrixWorld))), list[0].material);
       joined.castShadow = list[0].castShadow;
       joined.receiveShadow = true;
+      const home = [this.road, this.canal].find((g) => g === list[0].parent) ?? this.root;
       list.forEach((m) => m.removeFromParent());
-      this.root.add(joined);
+      home.add(joined);
     }
+  }
+
+  dispose() {
+    this.root.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose());
+  }
+}
+
+/** Where the token stood before the drive, and the slot it settles in: px from the board's middle. */
+export interface Rest {
+  x: number;
+  z: number;
+  /** Turn about the vertical (rad), and model size. */
+  turn: number;
+  size: number;
+}
+
+/** Pace of the whole sequence. Its timings are written for 1. */
+const TEMPO = 1.25;
+/** However far it goes, the token is under way for at most this long. */
+const LONGEST = 9;
+
+/** How much faster the trip runs once someone taps to skip it. */
+const HURRY = 7;
+
+/** Seconds each part takes, before `TEMPO`. */
+function plan(token: TokenKind, length: number) {
+  const flies = token === 'jet' || token === 'helicopter';
+  const pace = { car: 118, ship: 92, jet: 112, helicopter: 112 }[token];
+  const driveTime = Math.min(LONGEST, Math.max(flies ? 3.4 : 2.2, length / pace));
+  // The helicopter lifts off before it sets out, and comes straight down once it has arrived.
+  const start = PULL_AWAY + (token === 'helicopter' ? 0.8 : 0);
+  // Aircraft are down and still before the camera leaves; the car and ship are left mid-stop.
+  const leave = start + driveTime + (flies ? (token === 'helicopter' ? HELI_LAND - 0.35 : 0) + 0.4 : -OUT * 0.25);
+  return { flies, start, driveTime, leave, duration: leave + OUT };
+}
+/** Distance from one space forward to another. */
+const between = (from: number, to: number) => routeTo(to) - routeTo(from) + (to <= from ? LAP : 0);
+/** How long a drive takes on screen, in ms. */
+export const driveMs = (token: TokenKind, from: number, to: number) => (plan(token, between(from, to)).duration / TEMPO) * 1000;
+
+export class StreetDrive {
+  /** How far the camera is into the street view, 0 at the board to 1 at the kerb. */
+  near = 0;
+  private t = 0;
+  private hurry = false;
+  private from: number;
+  private to: number;
+  private size: number;
+  private wheelR: number;
+  private flies: boolean;
+  private start: number;
+  private driveTime: number;
+  private leave: number;
+  private duration: number;
+  private landY: number;
+  private hoodY = new Map<THREE.Mesh, { y: number; side: number }>();
+  private fog: THREE.Fog;
+  /** Board px per drive unit. */
+  private k: number;
+  private spaces: number[] = [];
+
+  constructor(
+    private s: DriveStage,
+    private token: TokenKind,
+    fromSpace: number,
+    toSpace: number,
+    /** Where the token starts and ends, on the board as seen from above. */
+    private rest: { start: Rest; end: Rest },
+    /** Called as the token passes each space. */
+    private onSpace: () => void = () => {},
+  ) {
+    this.k = s.w / W;
+    this.size = token === 'jet' ? 54 : 46;
+    this.wheelR = this.size * 0.122;
+    this.from = routeTo(fromSpace);
+    this.to = this.from + between(fromSpace, toSpace);
+    const p = plan(token, this.to - this.from);
+    this.flies = p.flies;
+    this.start = p.start;
+    this.driveTime = p.driveTime;
+    this.leave = p.leave;
+    this.duration = p.duration;
+    for (let i = fromSpace; i !== toSpace; ) {
+      i = (i + 1) % BOARD.length;
+      this.spaces.push(this.from + between(fromSpace, i));
+    }
+    for (const [space, m] of s.hoods) this.hoodY.set(m, { y: m.scale.y, side: Math.floor(space / 9) });
+    this.landY = s.land.scale.y;
+    this.fog = s.scene.fog as THREE.Fog;
+
+  }
+
+  private begin() {
+    const { s, token } = this;
+    const { scenery } = s;
+    scenery.root.scale.setScalar(this.k);
+    scenery.root.visible = true;
+    scenery.road.visible = token !== 'ship';
+    scenery.canal.visible = token === 'ship';
+    const white = token === 'jet' || token === 'ship';
+    scenery.dust.forEach(({ mat }) => {
+      mat.color.set(white ? '#ffffff' : '#e9e3d6');
+      mat.emissive.set(white ? '#8a98a5' : '#000000');
+    });
+    scenery.root.add(s.model);
+  }
+
+  /** Move on by `dt` seconds. Returns false once the camera is home again. */
+  step(dt: number, view: { aspect: number; crop: number }, home: Home) {
+    // Hurrying runs the rest of the trip fast, then leaves at the normal pace.
+    if (!this.t) this.begin();
+    this.t += dt * TEMPO * (this.hurry && this.t < this.leave ? HURRY : 1);
+    if (this.t >= this.duration) return false;
+    const x = this.dist(this.t);
+    while (this.spaces.length && x >= this.spaces[0] - 1) {
+      this.spaces.shift();
+      this.onSpace();
+    }
+    this.frame(this.t, view, home);
+    return true;
+  }
+  /** Skip ahead to the end of the trip. */
+  skip() {
+    this.hurry = true;
+  }
+  /** Real time left, in ms. */
+  get left() {
+    const trip = Math.max(0, this.leave - this.t) / (this.hurry ? HURRY : 1);
+    const exit = this.duration - Math.max(this.t, this.leave);
+    return (Math.max(0, trip + exit) / TEMPO) * 1000;
+  }
+
+  /** Put everything the drive borrowed back as it was. */
+  finish() {
+    const { s } = this;
+    for (const [m, { y }] of this.hoodY) m.scale.y = y;
+    s.land.scale.y = this.landY;
+    s.scenery.root.visible = false;
+    s.model.removeFromParent();
+    this.fog.near = FAR_FOG;
+    this.fog.far = FAR_FOG * 2;
+    s.sun.target.position.set(0, 0, 0);
   }
 
   /** Height above the road at time t: 0 for the car and ship. */
@@ -387,7 +482,7 @@ export class StreetDrive {
   /** Height of the road surface: small steady roughness, plus a bump at every property line. */
   private road(x: number) {
     if (this.token === 'ship') return 1.1 * Math.sin(x * 0.09) + 0.5 * Math.sin(x * 0.21 + 1);
-    const cell = this.s.w / 10.7;
+    const cell = W / 10.7;
     const seam = ((x / cell) % 1 + 1) % 1;
     return 0.16 * Math.sin(x * 0.55) + 0.12 * Math.sin(x * 1.27 + 1) + 1.5 * Math.exp(-(((seam - 0.5) * cell) ** 2) / 7);
   }
@@ -395,7 +490,7 @@ export class StreetDrive {
   /** Tire dust, bow spray, vapor trails or rotor wash, whichever suits the token. */
   private puff({ m, mat }: { m: THREE.Mesh; mat: THREE.MeshStandardMaterial }, i: number, t: number, near: number) {
     const { size, token } = this;
-    const n = this.dust.length;
+    const n = this.s.scenery.dust.length;
     const life = token === 'jet' ? 0.9 : 0.75;
     const born = t - (((t + (i / n) * life) % life) + life) % life;
     const k = (t - born) / life;
@@ -403,46 +498,58 @@ export class StreetDrive {
     const speed = clamp01(Math.abs(this.dist(born + 0.01) - bx) / 0.4);
     const alt = this.altitude(born);
     const side = i % 2 ? 1 : -1;
-    const at = (time: number, width: number) => Math.exp(-(((born - time) / width) ** 2));
-    m.rotation.y = -this.heading(born);
+    const pulse = (time: number, width: number) => Math.exp(-(((born - time) / width) ** 2));
+    m.rotation.y = -heading(born);
     if (token === 'helicopter') {
       // Rotor wash: a ring rolling outwards along the ground, only while it is low.
       const a = i * 2.4;
       const reach = size * (0.4 + k * 1.1);
-      m.position.copy(this.at(bx + Math.cos(a) * reach, Math.sin(a) * reach * 0.6, 1.5 + k * 4));
+      m.position.copy(at(bx + Math.cos(a) * reach, Math.sin(a) * reach * 0.6, 1.5 + k * 4));
       m.scale.setScalar(1.5 + k * 4);
       mat.opacity = near * (1 - k) * 0.55 * clamp01(1 - this.altitude(t) / 26) * clamp01((t - PULL_AWAY + 0.4) / 0.4);
     } else if (token === 'jet') {
-      const touch = at(this.start + this.driveTime * 0.83, 0.12);
+      const touch = pulse(this.start + this.driveTime * 0.83, 0.12);
       const airborne = clamp01((alt - 10) / 20);
-      m.position.copy(this.at(bx - size * (airborne > 0 ? 0.45 : 0.1), side * size * (airborne > 0 ? 0.42 : 0.12), alt + (airborne > 0 ? size * 0.22 : 1 + k * 6)));
+      m.position.copy(at(bx - size * (airborne > 0 ? 0.45 : 0.1), side * size * (airborne > 0 ? 0.42 : 0.12), alt + (airborne > 0 ? size * 0.22 : 1 + k * 6)));
       m.scale.set(airborne > 0 ? 6 : 1.5 + k * 5, airborne > 0 ? 1.3 + k * 1.2 : 0.7 + k * 4, 1 + k * 3);
       mat.opacity = near * (1 - k) * Math.max(airborne * 0.75, touch * 0.8);
     } else if (token === 'ship') {
       // Spray at the bow and a wake behind the stern.
       const bow = i % 3 === 0;
-      m.position.copy(this.at(bx + size * (bow ? 0.5 : -0.5), side * size * (0.1 + k * 0.28), bow ? 0.5 + Math.sin(k * Math.PI) * 2.5 : 0.4));
+      m.position.copy(at(bx + size * (bow ? 0.5 : -0.5), side * size * (0.1 + k * 0.28), bow ? 0.5 + Math.sin(k * Math.PI) * 2.5 : 0.4));
       m.scale.set(1.5 + k * 5, bow ? 1.2 + k : 0.7, 1.5 + k * 3);
       mat.opacity = near * (1 - k) * speed * 0.8;
     } else {
-      const launch = at(this.start + 0.15, 0.35);
-      const brake = at(this.start + this.driveTime - 0.35, 0.35);
-      m.position.copy(this.at(bx - size * 0.42 - k * 9, (rand(i) - 0.3) * size * 0.4, 1 + k * 7));
+      const launch = pulse(this.start + 0.15, 0.35);
+      const brake = pulse(this.start + this.driveTime - 0.35, 0.35);
+      m.position.copy(at(bx - size * 0.42 - k * 9, (rand(i) - 0.3) * size * 0.4, 1 + k * 7));
       m.scale.setScalar(1 + k * 5);
       mat.opacity = near * (1 - k) * speed * (0.1 + 0.6 * Math.max(launch, brake));
     }
   }
 
-  /** Pose everything for `t` seconds into the drive, at a camera of the given width / height. */
-  frame(t: number, aspect: number, home: Shot) {
-    const { s, size } = this;
-    const near = smoother(clamp01(t / IN)) * (1 - smoother(clamp01((t - (this.duration - OUT)) / OUT)));
+  /**
+   * Pose everything for `t` seconds into the drive. `aspect` is the shape of the canvas, and `crop`
+   * the share of its height that shows during the drive.
+   */
+  private frame(t: number, view: { aspect: number; crop: number }, home: Home) {
+    const { s, k } = this;
+    const { scenery } = s;
+    const near = smoother(clamp01(t / IN)) * (1 - smoother(clamp01((t - this.leave) / OUT)));
+    this.near = near;
+
+    // The token glides out of its slot on the tile, grows to its size on the road, and back.
+    const end = this.start + this.driveTime;
+    const arrived = smoother(clamp01((t - end) / (this.duration - end)));
+    const slot = arrived > 0 ? this.rest.end : this.rest.start;
+    const onRoad = arrived > 0 ? 1 - arrived : smoother(clamp01(t / this.start));
+    const size = lerp(slot.size / k, this.size, onRoad);
     const x = this.dist(t);
     const dt = 1 / 120;
     const v = (this.dist(t + dt) - this.dist(t - dt)) / (2 * dt); // px per second
     const acc = (this.dist(t + dt) - 2 * x + this.dist(t - dt)) / (dt * dt);
-    const heading = this.heading(x);
-    const turning = (this.heading(x + 24) - this.heading(x - 24)) / 48; // radians per px
+    const course = heading(x);
+    const turning = (heading(x + 24) - heading(x - 24)) / 48; // radians per px
 
     // Token: each axle rides the road, so the body rises and rocks over every bump. The body lags
     // a little behind the wheels, as on real springs, squats on launch and dives on braking.
@@ -466,90 +573,85 @@ export class StreetDrive {
     const model = s.model;
     const sway = this.flies ? (1 - grounded) * Math.sin(t * 2.3) : 0;
     const buzz = this.token === 'ship' ? 0 : Math.sin(t * 34) * 0.07;
-    model.position.copy(this.at(x, 0, alt + (front + rear) * 0.5 * grounded + buzz + sway * 0.8));
+    model.position.copy(at(x, 0, alt + (front + rear) * 0.5 * grounded + buzz + sway * 0.8));
+    model.position.x = lerp(slot.x / k, model.position.x, onRoad);
+    model.position.z = lerp(slot.z / k, model.position.z, onRoad);
     const roll = this.token === 'ship' ? Math.sin(t * 1.9) * 0.05 : Math.sin(t * 9.3) * 0.006 * speed * grounded + sway * 0.045;
     // Aircraft bank into a corner; the car and ship roll outwards.
     const lean = turning * v * (this.flies ? 0.22 * (1 - grounded) : -0.035);
-    model.rotation.set(roll + lean, Math.PI - heading, pitch, 'YXZ');
+    const turn = Math.PI - course;
+    const off = Math.atan2(Math.sin(slot.turn - turn), Math.cos(slot.turn - turn));
+    model.rotation.set((roll + lean) * onRoad, turn + off * (1 - onRoad), pitch * onRoad, 'YXZ');
     model.scale.setScalar(size);
     const parts = model.userData as { wheels?: THREE.Object3D[]; rotor?: THREE.Object3D; tailRotor?: THREE.Object3D };
     parts.wheels?.forEach((o) => (o.rotation.y = -(x - this.from) / this.wheelR));
     if (parts.rotor) parts.rotor.rotation.y = t * 19;
     if (parts.tailRotor) parts.tailRotor.rotation.z = t * 23;
 
-    this.dust.forEach((d, i) => this.puff(d, i, t, near));
+    scenery.dust.forEach((d, i) => this.puff(d, i, t, near));
 
     // Scenery fades in as the camera comes down. The far side grows into a skyline.
     const shown = smoother(clamp01((near - 0.6) / 0.3));
-    this.fades.forEach((m) => {
+    scenery.fades.forEach((m) => {
       m.opacity = shown;
       m.transparent = shown < 1;
       m.visible = shown > 0;
     });
-    this.corners.forEach((m) => {
-      m.scale.y = 44 * Math.max(0.001, shown);
-      m.visible = shown > 0;
-    });
+    scenery.sky.visible = near > 0.6;
+    scenery.lowClouds.visible = near > 0.6 && this.flies;
 
     // The board swings round with the token, always back to upright by the time the camera is home.
-    const upright = Math.round(this.facing(x) / (4 * QUARTER)) * 4 * QUARTER;
-    const yaw = lerp(upright, this.facing(x), near);
+    const upright = Math.round(facing(x) / (4 * QUARTER)) * 4 * QUARTER;
+    const yaw = lerp(upright, facing(x), near);
     const outward = (v3: THREE.Vector3) => v3.applyAxisAngle(UP, -yaw);
-    const corner = near * Math.sin(2 * yaw) ** 2;
-    this.root.traverse((o) => {
-      if (o.userData.cloud) o.visible = near > 0.6;
-    });
     for (const [m, { y, side }] of this.hoodY) {
       const away = (1 - Math.cos(side * QUARTER - yaw)) / 2;
       m.scale.y = y * (1 + 1.6 * near * away * away);
     }
-    s.land.scale.y = this.landY * lerp(1, 1.5, near * (1 - corner * 0.4));
-    this.fog.near = lerp(20000, 480, near ** 0.2);
-    this.fog.far = lerp(40000, 2300, near ** 0.2);
-    s.scene.fog = this.fog;
+    s.land.scale.y = this.landY * lerp(1, 1.5, near);
+    this.fog.near = lerp(20000, 480, near ** 0.2) * k;
+    this.fog.far = lerp(40000, 2300, near ** 0.2) * k;
 
     // Camera: a little ahead of the token, breathing with the road.
     const look = clamp01(v / 110);
     const ahead = new THREE.Vector3(-26 * look, 0, 0);
-    const street: Shot = {
-      // Aircraft are seen from slightly above, and the camera rides up and down with them.
-      target: this.at(x, 0, this.flies ? 24 + this.altitude(t - 0.1) * 0.94 : 33 + this.road(x) * 0.25)
-        .add(outward(ahead))
-        .multiplyScalar(1 - corner * 0.3),
-      // Lift over the corner, so the board is seen turning.
-      lean: (this.flies ? 1.35 : 1.535) - corner * 0.62,
-      dist: 400 + corner * 420,
-      frame: (this.flies ? 146 : 128) + corner * 330,
-    };
+    // A squarer picture takes in more height, so there is still room to see what is coming.
+    const roomy = Math.max(1, (1.55 * view.crop) / view.aspect);
+    // Aircraft are seen from slightly above, and the camera rides up and down with them.
+    const height = this.flies ? 24 * roomy + this.altitude(t - 0.1) * 0.94 : 64 * roomy - 31 + this.road(x) * 0.25;
+    const street = { lean: this.flies ? 1.35 : 1.535, dist: 400, frame: ((this.flies ? 146 : 128) * roomy) / view.crop };
     const cam = s.camera;
     const tilt = lerp(home.lean, street.lean, near);
-    const dist = Math.exp(lerp(Math.log(home.dist), Math.log(street.dist), near));
-    const frame = Math.exp(lerp(Math.log(home.frame), Math.log(street.frame), near));
-    const target = home.target.clone().lerp(street.target, 1 - (1 - near) ** 1.6);
+    const dist = Math.exp(lerp(Math.log(home.dist / k), Math.log(street.dist), near));
+    const frame = Math.exp(lerp(Math.log(home.frame / k), Math.log(street.frame), near));
+    const target = at(x, 0, height)
+      .add(outward(ahead))
+      .multiplyScalar(1 - (1 - near) ** 1.6);
     cam.up.copy(outward(new THREE.Vector3(0, 0, -1)));
     cam.position.copy(target).add(outward(new THREE.Vector3(0, Math.cos(tilt) * dist, Math.sin(tilt) * dist)));
+    cam.position.multiplyScalar(k);
     cam.fov = (2 * Math.atan(frame / 2 / dist) * 180) / Math.PI;
-    cam.aspect = aspect;
-    cam.near = dist * 0.2;
-    cam.far = dist + 4200;
-    cam.lookAt(target);
+    cam.aspect = view.aspect;
+    cam.near = dist * 0.2 * k;
+    cam.far = (dist + 4200) * k;
+    cam.lookAt(target.multiplyScalar(k));
     cam.updateProjectionMatrix();
 
     // Shadows follow the token, tight and sharp up close.
-    const reach = lerp(s.w * 0.75, 300 + corner * 260, near);
+    const reach = lerp(s.w * 0.75, 300 * k, near);
     const c = s.sun.shadow.camera;
     c.left = c.bottom = -reach;
     c.right = c.top = reach;
     c.near = 1;
     c.far = s.w * 2.5;
     c.updateProjectionMatrix();
-    s.sun.target.position.copy(this.at(x, -60)).multiplyScalar(near);
+    s.sun.target.position.copy(at(x, -60)).multiplyScalar(near * k);
     s.sun.position.copy(s.sun.target.position).add(outward(new THREE.Vector3(-0.42, 0.8, lerp(-0.25, 0.42, near)).multiplyScalar(s.w)));
   }
 }
 
 /** What stands on each corner square, front towards +z. Side 0 GO, 1 Jail, 2 Free Parking, 3 Go to Jail. */
-function cornerModel(side: number): THREE.BufferGeometry {
+export function cornerModel(side: number): THREE.BufferGeometry {
   const k = new Kit(['#d8372f', '#f39a1f', '#2f7fd8', '#2456c8'][side]);
   if (side === 0) {
     // A starting arch with checkered trim and flags.

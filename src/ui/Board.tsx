@@ -78,9 +78,10 @@ export function Board({
   bare?: boolean;
 }) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
-  const fx = useBoardFx(state, stamp, el);
+  const fx = useBoardFx(state, stamp, el, !!picking);
   return (
-    <div className="board-stage">
+    <div className="board-stage" onClick={(e) => e.target === e.currentTarget && fx.skip()}>
+      {!bare && <div className="drive-sky" aria-hidden />}
       {!bare && <canvas className="board-land" aria-hidden />}
       <div
         className={`board ${picking ? 'picking' : ''} ${picking?.focused ? 'focused' : ''} ${fx.three ? 'three' : ''}`}

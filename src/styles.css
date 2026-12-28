@@ -737,7 +737,28 @@ h3 {
   color: var(--text);
 }
 .cell.corner .cell-icon {
-  font-size: 2.6em;
+  font-size: 2em;
+}
+/* A building stands on the inner part of each corner, so the words keep to the outer part. */
+.cell.corner > :is(.cell-icon, .cell-label) {
+  max-width: 8cqi;
+  translate: calc(var(--cx) * 1.9cqi) calc(var(--cy) * 1.7cqi);
+}
+.cell.go {
+  --cx: 1;
+  --cy: 1;
+}
+.cell.jail {
+  --cx: -1;
+  --cy: 1;
+}
+.cell.freeParking {
+  --cx: -1;
+  --cy: -1;
+}
+.cell.goToJail {
+  --cx: 1;
+  --cy: -1;
 }
 .cell.go {
   background: linear-gradient(145deg, rgba(224, 49, 49, 0.35), rgba(224, 49, 49, 0.1));
@@ -917,12 +938,6 @@ h3 {
   opacity: 0.5;
   filter: saturate(0.6);
   transform: scale(0.95);
-}
-.picking ~ .board-fx .board-3d {
-  opacity: 0.35;
-}
-.board-3d {
-  transition: opacity 0.35s;
 }
 .picking .t-main {
   --go: calc(1 + var(--beat) * 0.28);
@@ -2410,6 +2425,41 @@ h3 {
   width: calc(100% + 2 * var(--pad, 0px));
   display: block;
 }
+/* Street-level drive: the stage becomes a window onto the street, and the page's board is laid under
+   the 3D one with a matrix (see flatBoard in scene.ts) until the ground covers it. */
+.board-stage.driving {
+  clip-path: inset(0 round 18px);
+}
+.driving .board {
+  pointer-events: none;
+  animation: none;
+}
+.on-street {
+  perspective: none;
+}
+.on-street .board {
+  translate: none;
+  rotate: none;
+  transform-origin: 0 0;
+}
+.on-street .board-land {
+  visibility: hidden;
+}
+.board-center,
+.house-slot {
+  transition: opacity 0.2s;
+}
+.driving .board-center,
+.driving .house-slot {
+  opacity: 0;
+}
+.drive-sky {
+  position: absolute;
+  inset: 0;
+  background: #bfe3f7;
+  opacity: clamp(0, (var(--near, 0) - 0.15) / 0.45, 1);
+  pointer-events: none;
+}
 /* With the landscape painted, the board's own background is only a frame around it. */
 .landscaped .board {
   background: none;
@@ -2425,7 +2475,7 @@ h3 {
   background: linear-gradient(145deg, #142342, #0d1830);
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
-.landscaped .center-card {
+.landscaped :is(.center-card, .pick-panel) {
   width: fit-content;
   max-width: 100%;
   gap: 2cqi;
@@ -2433,6 +2483,13 @@ h3 {
   border-radius: 1em;
   background: rgba(9, 16, 34, 0.8);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+/* While a card is being played, the landscape steps back and the tiles in play stand out. */
+.board-land {
+  transition: filter 0.35s;
+}
+.board-stage:has(> .picking) .board-land {
+  filter: brightness(0.5) saturate(0.7);
 }
 /* In 3D the DOM tokens only hold each token's place; the 3D layer draws them. */
 .board.three .tok {

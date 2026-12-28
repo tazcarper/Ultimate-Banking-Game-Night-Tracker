@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { BOARD, COLOR_HEX, DEED_BY_ID, DEED_SPACE, JAIL_SPACE } from '../data/game';
 import type { GameState } from '../engine/engine';
 import { TokenSprite, restFacing } from './TokenSprite';
-import type { BoardScene, Lot, TokenInfo, View } from './three/scene';
+import type { BoardScene, Lot, Slide, TokenInfo, View } from './three/scene';
 import { play } from './sound';
 
 /**
@@ -92,6 +92,18 @@ export function boardView(size: number, spin = 0): View {
   return { tilt: TILT, spin, eye, back, pad: size * 0.08 };
 }
 
+/** Where each building's tile has got to: tiles slide, shrink and dim while an Event card is being played. */
+function slides(board: HTMLElement): Slide[] {
+  return BOARD.flatMap((_, i) => {
+    const el = i % 9 ? board.querySelector<HTMLElement>(`[data-space="${i}"]`) : null;
+    if (!el) return [];
+    const css = getComputedStyle(el);
+    const [dx = 0, dy = 0] = css.translate === 'none' ? [] : css.translate.split(' ').map(parseFloat);
+    const scale = css.transform === 'none' ? 1 : new DOMMatrixReadOnly(css.transform).a;
+    return [{ space: i, dx, dy, scale, opacity: Number(css.opacity) }];
+  });
+}
+
 /** Spaces visited walking from `from` to `to` in the play direction (both ends included). */
 export function walkPath(from: number, to: number): number[] {
   const path = [from];
@@ -159,7 +171,7 @@ function tokenInfos(board: HTMLElement, state: GameState): TokenInfo[] {
   });
 }
 
-export function useBoardFx(state: GameState, stamp: number, board: HTMLElement | null) {
+export function useBoardFx(state: GameState, stamp: number, board: HTMLElement | null, picking = false) {
   const prevPos = useRef(state.players.map((p) => p.position));
   const prevJail = useRef(state.players.map((p) => p.inJail));
   const prevStamp = useRef(stamp);
@@ -188,6 +200,14 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
       if (import.meta.env.DEV) Object.assign(window, { boardScene: sc }); // for screenshots and test clips
       sc.onStep = () => play('step');
       sc.onSound = (snd) => play(snd);
+      sc.onDrive = (f) => {
+        const stage = board.parentElement!;
+        stage.classList.toggle('driving', !!f);
+        stage.classList.toggle('on-street', !!f?.land);
+        stage.style.setProperty('--near', String(f?.near ?? 0));
+        board.style.transform = f?.board ?? '';
+        board.style.visibility = f?.land && !f.board ? 'hidden' : '';
+      };
       sc.provider = () => tokenInfos(board, stateRef.current);
       const fit = () => {
         const view = boardView(board.clientWidth, Number(board.dataset.spin ?? 0));
@@ -197,7 +217,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         stage.style.setProperty('--tilt', `${view.tilt}deg`);
         stage.style.setProperty('--spin', `${view.spin}deg`);
         stage.style.setProperty('--pad', `${view.pad}px`);
-        const resized = sc.resize(board.clientWidth, board.clientHeight, view);
+        const resized = sc.resize(board.clientWidth, board.clientHeight, { ...view, shown: stage.clientHeight });
         const land = stage.querySelector<HTMLCanvasElement>('.board-land');
         const middle = board.querySelector<HTMLElement>('.board-center');
         if (resized && land && middle) {
@@ -205,15 +225,21 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
           stage.classList.add('landscaped');
         }
         sc.setHoods(lots(board));
+        const corner = centre(board, 0);
+        if (corner) sc.setCorners(board.clientWidth / 2 - corner.w * 0.86, corner.w * 0.37);
         sc.sync(tokenInfos(board, stateRef.current));
       };
       fit();
+      // The drive's scenery takes a moment to build, so do it while nothing is happening.
+      const idle = window.setTimeout(() => sc.prepareDrive(), 600);
       const jailAt = centre(board, JAIL_SPACE);
       if (jailAt && stateRef.current.players.some((p) => p.inJail)) sc.jail(jailAt, Math.min(jailAt.w, jailAt.h), 'static');
       const ro = new ResizeObserver(fit);
       ro.observe(board);
       cleanup = () => {
+        window.clearTimeout(idle);
         ro.disconnect();
+        sc.onDrive?.(null);
         sc.dispose();
         scene.current = null;
       };
@@ -229,6 +255,22 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
     if (scene.current && board) scene.current.sync(tokenInfos(board, state));
   });
 
+  // While a property is being picked, the buildings slide with their tiles.
+  useLayoutEffect(() => {
+    if (!picking || !board) return;
+    scene.current?.stopDrive();
+    let raf = 0;
+    const follow = () => {
+      scene.current?.slideHoods(slides(board));
+      raf = requestAnimationFrame(follow);
+    };
+    follow();
+    return () => {
+      cancelAnimationFrame(raf);
+      scene.current?.slideHoods(null);
+    };
+  }, [picking, board]);
+
   useLayoutEffect(() => {
     const before = prevPos.current;
     prevPos.current = state.players.map((p) => p.position);
@@ -237,6 +279,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
     const forward = stamp > prevStamp.current;
     prevStamp.current = stamp;
     if (!forward) {
+      scene.current?.stopDrive(); // undone
       scene.current?.jailMatch(state.players.some((p) => p.inJail));
       return;
     }
@@ -253,7 +296,11 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
       });
     });
     const sc = scene.current;
-    const moveTime = Math.max(0, ...newMoves.map((m) => (sc ? sc.tripMs(m.path.length - 1, m.fly, state.players[m.player].token) : moveDuration(m))));
+    // One piece on the move gets the street-level drive. Everyone moving at once, or being sent to
+    // Jail, is best seen from above.
+    const driven = sc && newMoves.length === 1 && !newMoves[0].fly ? newMoves[0] : null;
+    const drives = !!driven && sc!.startDrive(driven.player, driven.path[0], driven.path[driven.path.length - 1]);
+    const moveTime = Math.max(0, ...newMoves.map((m) => (drives ? sc!.driveMs(state.players[m.player].token, m.path[0], m.path[m.path.length - 1]) : sc ? sc.tripMs(m.path.length - 1, m.fly, state.players[m.player].token) : moveDuration(m))));
 
     const newDrops: Drop[] = [];
     for (const f of state.fx) {
@@ -262,7 +309,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
     }
 
     if (sc && board) {
-      for (const m of newMoves) {
+      for (const m of drives ? [] : newMoves) {
         const pts = m.path.map((s) => street(board, s)).filter(Boolean) as Point[];
         sc.move(m.player, pts, m.fly);
       }
@@ -304,6 +351,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
   return {
     moving,
     three: USE_3D,
+    skip: () => scene.current?.skipDrive(),
     layer: (board: HTMLElement | null) => (
       <div className="board-fx" aria-hidden>
         {USE_3D && <canvas ref={setCanvas} className="board-3d" />}

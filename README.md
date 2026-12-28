@@ -151,7 +151,7 @@ npm run build:single  # one self-contained HTML file → dist-single/index.html
 - **`api/games/`** holds the cloud-save functions (Vercel Functions talking to Upstash's REST API). Each game is saved with a revision number, and a save based on an old revision is refused, so two devices can't overwrite each other.
 - **`src/ui/store.ts`** keeps each game on the device and in step with the cloud, checking for other devices' moves every few seconds.
 - **`src/ui/`** holds the screens: setup, board map, property and Event sheets, auction, debt, game over, and the effects layer (coins, sounds, confetti).
-- **`src/ui/three/`** is the 3D board layer (Three.js, lazy-loaded): animated tokens, quick-build houses, jail bars and particle effects. Browsers without WebGL fall back to 2D sprites.
+- **`src/ui/three/`** is the 3D board layer (Three.js, lazy-loaded): a neighborhood on every property (`hoods.ts`), the landscape in the middle (`land.ts`), animated tokens, quick-build houses, jail bars and particle effects. When one piece moves, the camera follows it along its street (`drive.ts`); tap the view to skip ahead. Browsers without WebGL fall back to 2D sprites.
 - Player colours match the game's pieces: red car, blue ship, white jet, green helicopter. Every player is also shown by their token, so nothing relies on colour alone. Animations always play, even with the OS reduce-motion setting on.
 
 ### 🎬 Animation Lab
