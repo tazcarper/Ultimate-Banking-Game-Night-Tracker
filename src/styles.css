@@ -2447,6 +2447,9 @@ h3 {
 .lab-board .board-stage {
   aspect-ratio: 1;
 }
+.lab-board .board-3d {
+  margin-top: 0;
+}
 .lab-board .board {
   margin-top: 0;
   max-width: min(100%, calc(100dvh - 90px));
