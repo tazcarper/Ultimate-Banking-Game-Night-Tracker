@@ -3,7 +3,7 @@ import { hoodModel, material, parkModel } from './hoods';
 import { FAR_FOG, SKY, LAP, Scenery, StreetDrive, at as roadAt, cornerModel, driveMs, routeTo, type Home, type TokenKind } from './drive';
 import type { Sfx } from '../sound';
 import { PACE, TRAVEL } from '../speed';
-import { landModel } from './land';
+import { landModel, type Land } from './land';
 import { Intro } from './intro';
 import { LifeLayer } from './life';
 import { houseModel, jailModel, puffTexture, tokenModel } from './models';
@@ -227,7 +227,7 @@ export class BoardScene {
   private particles: Particle[] = [];
   private builds: Build[] = [];
   private hoods = new Map<number, THREE.Mesh>();
-  private landscape: THREE.Mesh | null = null;
+  private landscape: Land | null = null;
   /** People, boats and clouds in the landscape. */
   private alive: LifeLayer | null = null;
   private corners: THREE.Mesh[] = [];
@@ -300,8 +300,7 @@ export class BoardScene {
     for (const m of this.hoods.values()) m.geometry.dispose();
     for (const m of this.corners) m.geometry.dispose();
     this.alive?.dispose();
-    this.landscape?.geometry.dispose();
-    this.landscape?.userData.terrain.dispose();
+    this.landscape?.userData.dispose();
     this.scenery?.dispose();
     this.renderer.dispose();
   }
@@ -355,16 +354,21 @@ export class BoardScene {
    * turn panel. It holds still, so it is drawn once per size and costs nothing per frame.
    */
   paintLand(canvas: HTMLCanvasElement, inner: number) {
-    this.landscape ??= landModel();
+    this.landscape ??= landModel(this.renderer, inner < 420);
     this.landscape.scale.setScalar(inner / 2);
     const away = [...this.scene.children].filter((o) => o.visible && !(o as THREE.Light).isLight);
     away.forEach((o) => (o.visible = false));
     this.scene.add(this.landscape);
+    // One picture, so it can afford twice the dots the screen has, up to 3 each way.
+    const ratio = this.renderer.getPixelRatio();
+    const most = Math.min(4096, this.renderer.capabilities.maxTextureSize) / Math.max(this.w, this.h, 1);
+    this.renderer.setPixelRatio(Math.max(ratio, Math.min(3, ratio * 2, most)));
     this.renderer.render(this.scene, this.camera);
     const src = this.renderer.domElement;
     canvas.width = src.width;
     canvas.height = src.height;
     canvas.getContext('2d')!.drawImage(src, 0, 0);
+    this.renderer.setPixelRatio(ratio);
     this.scene.remove(this.landscape);
     away.forEach((o) => (o.visible = true));
     this.renderer.render(this.scene, this.camera);
@@ -374,7 +378,7 @@ export class BoardScene {
   enliven(canvas: HTMLCanvasElement, inner: number) {
     if (!this.landscape || !this.view) return;
     try {
-      this.alive ??= new LifeLayer(canvas, this.landscape.userData.terrain, this.landscape.geometry);
+      this.alive ??= new LifeLayer(canvas, this.landscape.userData.terrain, this.landscape.userData.whole);
     } catch {
       return; // no second WebGL context: the landscape simply holds still
     }

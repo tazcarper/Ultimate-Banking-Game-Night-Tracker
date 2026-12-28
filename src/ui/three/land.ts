@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Kit, material } from './hoods';
+import { GroundPaint, towerMaterial } from './land-paint';
+import { grow, type Plant } from './land-plants';
 
 /**
  * The landscape filling the middle of the board. Each region belongs to the neighborhood on its
@@ -14,6 +16,9 @@ import { Kit, material } from './hoods';
  *
  * Units: the inner area runs from -1 to 1 both ways, with +z towards the viewer. The outer edge
  * stays flat, because the rent tags sit there.
+ *
+ * This file shapes the ground and says what stands where. land-paint.ts paints the ground's grass, rock,
+ * snow, sand and water, and land-plants.ts grows the trees.
  */
 interface Region {
   x: number;
@@ -21,15 +26,15 @@ interface Region {
   ground: [string, string];
 }
 const REGIONS: Record<string, Region> = {
-  autumn: { x: -0.35, z: -0.85, ground: ['#a9a04a', '#c08a3e'] },
-  desert: { x: -0.85, z: -0.4, ground: ['#d9a765', '#c98a4e'] },
-  beach: { x: -0.9, z: 0.42, ground: ['#ecd9a4', '#e2c98c'] },
-  coast: { x: -0.4, z: 0.9, ground: ['#8ea878', '#a5a08a'] },
-  farm: { x: 0.45, z: 0.88, ground: ['#a6a052', '#8d9348'] },
-  city: { x: 0.88, z: 0.5, ground: ['#7fb06a', '#93a08f'] },
-  alpine: { x: 0.85, z: -0.32, ground: ['#6f9a63', '#5f8a5c'] },
-  hills: { x: 0.42, z: -0.88, ground: ['#d3b355', '#b9a94f'] },
-  middle: { x: 0.05, z: 0.0, ground: ['#7fb562', '#8cbf6d'] },
+  autumn: { x: -0.35, z: -0.85, ground: ['#7d7a38', '#94702f'] },
+  desert: { x: -0.85, z: -0.4, ground: ['#c99a63', '#b57c48'] },
+  beach: { x: -0.9, z: 0.42, ground: ['#d9c592', '#c4b178'] },
+  coast: { x: -0.4, z: 0.9, ground: ['#6b8553', '#86866a'] },
+  farm: { x: 0.45, z: 0.88, ground: ['#858a42', '#6f7d3a'] },
+  city: { x: 0.88, z: 0.5, ground: ['#5f8a4c', '#728059'] },
+  alpine: { x: 0.85, z: -0.32, ground: ['#4f7544', '#5d7a4a'] },
+  hills: { x: 0.42, z: -0.88, ground: ['#ab9447', '#8c8a42'] },
+  middle: { x: 0.05, z: 0.0, ground: ['#587f3f', '#6d8f4a'] },
 };
 /** Mountains and hills: center, radius, height, and how craggy. */
 const PEAKS: [number, number, number, number, number][] = [
@@ -56,7 +61,6 @@ const WATER: [number, number, number, number][] = [
   [-0.2, 0.68, 0.26, 0.13],
 ];
 export const LEVEL = 0.012;
-const SNOW = 0.17;
 
 const hash = (x: number, z: number) => {
   const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
@@ -66,7 +70,7 @@ const ease = (a: number, b: number, v: number) => {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
-function noise(x: number, z: number) {
+export function noise(x: number, z: number) {
   const [i, j] = [Math.floor(x), Math.floor(z)];
   const [u, v] = [ease(0, 1, x - i), ease(0, 1, z - j)];
   return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
@@ -78,14 +82,33 @@ function wet(x: number, z: number) {
   const pools = WATER.reduce((sum, [a, b, rx, rz]) => sum + Math.exp(7 * (1 - Math.hypot((x - a) / rx, (z - b) / rz))), 0);
   return Math.log(pools) / 7 - 0.06 + wobble;
 }
+/** Sharp crests with gullies between them, 0 to 1, as rain and ice leave a mountain. */
+function ridges(x: number, z: number) {
+  const [wx, wz] = [x + (noise(x * 9, z * 9) - 0.5) * 0.07, z + (noise(x * 9 + 31, z * 9) - 0.5) * 0.07];
+  let [sum, size, carry] = [0, 0.66, 1];
+  for (let f = 7; f < 50; f *= 2.2) {
+    const crest = (1 - Math.abs(noise(wx * f + f, wz * f) * 2 - 1)) ** 1.6;
+    sum += crest * size * carry;
+    carry = 0.35 + 0.65 * crest; // the small ridges run along the large ones
+    size *= 0.52;
+  }
+  return Math.min(1, sum * 1.15);
+}
 /** Ground height, before water is filled in. */
 function ground(x: number, z: number) {
   let y = 0.02 + noise(x * 5, z * 5) * 0.018;
+  let rocky = -1;
   for (const [a, b, r, h, crag] of PEAKS) {
     const d = Math.hypot(x - a, z - b) / r;
-    if (d < 1) y += h * (1 - d) ** 1.35 * (1 - crag * 0.45 * (1 - noise(x * 13 + a, z * 13)));
+    if (d >= 1) continue;
+    if (crag > 0.5 && rocky < 0) rocky = ridges(x, z);
+    y += h * (1 - d) ** 1.35 * (1 - crag * (crag > 0.5 ? 0.78 * (1 - rocky) : 0.45 * (1 - noise(x * 13 + a, z * 13))) * ease(0, 0.25, d + 0.07));
   }
-  for (const [a, b, r, h] of MESAS) y += h * ease(1.25, 0.9, Math.hypot(x - a, z - b) / r + (noise(x * 20, z * 20) - 0.5) * 0.25);
+  for (const [a, b, r, h] of MESAS) {
+    // Sheer near the top, with a skirt of fallen rock.
+    const d = Math.hypot(x - a, z - b) / r + (noise(x * 20, z * 20) - 0.5) * 0.3 + (noise(x * 55, z * 55) - 0.5) * 0.1;
+    y += h * (0.72 * ease(1.1, 0.92, d) + 0.28 * ease(1.6, 0.95, d));
+  }
   const edge = ease(1, 0.8, Math.max(Math.abs(x), Math.abs(z)));
   return y * (0.12 + 0.88 * edge);
 }
@@ -95,129 +118,205 @@ export function heightAt(x: number, z: number) {
   return land < 0 ? LEVEL : LEVEL + Math.max(0.002, ground(x, z) - LEVEL) * ease(0, 0.22, land);
 }
 
+const NAMES = Object.keys(REGIONS);
+const PLACES = Object.values(REGIONS);
+const SOIL = PLACES.map((r) => r.ground.map((c) => new THREE.Color(c)));
+const [DESERT, BEACH, COAST, CITY, ALPINE, MIDDLE] = ['desert', 'beach', 'coast', 'city', 'alpine', 'middle'].map((n) => NAMES.indexOf(n));
+/** How much of each region there is at a point, in the order of `REGIONS`. The sum is 1. */
 function weights(x: number, z: number) {
   const jitter = (noise(x * 6 + 40, z * 6) - 0.5) * 0.25;
-  const w = Object.entries(REGIONS).map(([name, r]) => [name, Math.exp(-(((Math.hypot(x - r.x, z - r.z) + jitter) / 0.3) ** 2))] as const);
-  const sum = w.reduce((s, [, v]) => s + v, 1e-6);
-  return Object.fromEntries(w.map(([n, v]) => [n, v / sum]));
+  const w = PLACES.map((r) => Math.exp(-(((Math.hypot(x - r.x, z - r.z) + jitter) / 0.3) ** 2)));
+  const sum = w.reduce((s, v) => s + v, 1e-6);
+  return w.map((v) => v / sum);
 }
 
-const rgb = (hex: string) => new THREE.Color(hex);
-const ROCK = rgb('#8a8580');
-const RED_ROCK = rgb('#b5653a');
-const WHITE = rgb('#f6fafd');
-const SHORE = rgb('#ead9ac');
-const SHALLOW = rgb('#5fd0dc');
-const DEEP = rgb('#2f86bf');
+/** Squares along one side of the ground. Even, because life.ts gets a copy at half the detail. */
+const N = 192;
+const SIDE = N + 1;
 
-function paint(x: number, z: number, y: number, slope: number, out: THREE.Color) {
-  const depth = wet(x, z);
-  if (depth > 0) return out.copy(SHALLOW).lerp(DEEP, ease(0.02, 0.4, depth));
-  const w = weights(x, z);
-  out.setRGB(0, 0, 0);
-  const n = noise(x * 11, z * 11);
-  const c = new THREE.Color();
-  for (const [name, r] of Object.entries(REGIONS)) out.add(c.set(r.ground[0]).lerp(rgb(r.ground[1]), n).multiplyScalar(w[name] * 0.74)); // the sun is bright: start darker
-  const dry = ease(0.25, 0.6, w.desert);
-  out.lerp(c.copy(ROCK).lerp(RED_ROCK, dry), ease(0.45, 1.0, slope) * 0.9);
-  // Snow lies on high ground, and lower down in the ski area.
-  out.lerp(WHITE, ease(-0.02, 0.025, y - (SNOW - w.alpine * 0.09) + (n - 0.5) * 0.05));
-  return out.lerp(SHORE, ease(-0.13, -0.02, depth) * (0.35 + 0.6 * (w.beach + w.coast + w.middle)));
-}
+/**
+ * The ground as a smooth grid, with what land-paint.ts needs to know at each point:
+ * `color` the soil, `lie` (depth of water, height, slope, shade) and `kind` (desert, sand, alpine, city).
+ */
+function terrain(plants: Plant[], skip: number): THREE.BufferGeometry {
+  const count = SIDE * SIDE;
+  const [pos, nor, col] = [0, 1, 2].map(() => new Float32Array(count * 3));
+  const [lie, kind] = [0, 1].map(() => new Float32Array(count * 4));
+  const uv = new Float32Array(count * 2);
+  const y = new Float32Array(count);
+  const step = 2 / N;
+  for (let i = 0; i < count; i++) y[i] = heightAt((i % SIDE) * step - 1, Math.floor(i / SIDE) * step - 1);
+  const high = (i: number, j: number) => y[Math.min(N, Math.max(0, j)) * SIDE + Math.min(N, Math.max(0, i))];
 
-function terrain(): THREE.BufferGeometry {
-  const N = 104;
-  const pos: number[] = [];
-  const col: number[] = [];
-  const c = new THREE.Color();
-  // Nudge the grid points so the facets look carved rather than woven.
-  const at = (i: number, j: number) => {
-    const rim = i === 0 || j === 0 || i === N || j === N;
-    const x = ((i + (rim ? 0 : (hash(i, j) - 0.5) * 0.55)) / N) * 2 - 1;
-    const z = ((j + (rim ? 0 : (hash(j, i + 9) - 0.5) * 0.55)) / N) * 2 - 1;
-    return new THREE.Vector3(x, heightAt(x, z), z);
-  };
-  const grid = Array.from({ length: N + 1 }, (_, i) => Array.from({ length: N + 1 }, (_, j) => at(i, j)));
-  const face = (a: THREE.Vector3, b: THREE.Vector3, d: THREE.Vector3) => {
-    const nrm = b.clone().sub(a).cross(d.clone().sub(a)).normalize();
-    const [x, y, z] = [(a.x + b.x + d.x) / 3, (a.y + b.y + d.y) / 3, (a.z + b.z + d.z) / 3];
-    paint(x, z, y, Math.sqrt(1 - nrm.y * nrm.y) / Math.max(0.05, nrm.y), c);
-    for (const p of [a, b, d]) {
-      pos.push(p.x, p.y, p.z);
-      col.push(c.r, c.g, c.b);
-    }
-  };
-  for (let i = 0; i < N; i++)
-    for (let j = 0; j < N; j++) {
-      const [a, b, d, e] = [grid[i][j], grid[i][j + 1], grid[i + 1][j + 1], grid[i + 1][j]];
-      face(a, b, d);
-      face(a, d, e);
-    }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.computeVertexNormals();
-  return g;
-}
-
-/** Trees, cactus, boats, chalets and the rest, scattered by region. */
-function scenery(): THREE.BufferGeometry {
-  const k = new Kit('#1c64d9');
-  const on = (x: number, z: number, fn: (y: number) => void) => fn(heightAt(x, z));
-  const pine = (x: number, y: number, z: number, s: number, snowy: boolean) => {
-    k.cyl(s * 0.07, s * 0.3, '#5a3f2a', x, y, z);
-    for (let i = 0; i < 3; i++) k.cone(s * (0.32 - i * 0.07), s * 0.42, snowy && i ? '#dfeaf0' : '#2c6442', x, y + s * (0.18 + i * 0.24), z);
-  };
-  const round = (x: number, y: number, z: number, s: number, color: string) => {
-    k.cyl(s * 0.08, s * 0.5, '#6b4a30', x, y, z);
-    k.ball(s * 0.36, color, x, y + s * 0.7, z);
-  };
-  const cactus = (x: number, y: number, z: number, s: number) => {
-    k.cyl(s * 0.12, s, '#4d8a55', x, y, z);
-    for (const t of [-1, 1]) {
-      k.box(s * 0.3, s * 0.13, s * 0.13, '#4d8a55', x + t * s * 0.2, y + s * (0.4 + t * 0.1), z);
-      k.cyl(s * 0.08, s * 0.32, '#4d8a55', x + t * s * 0.33, y + s * (0.42 + t * 0.1), z);
-    }
-  };
-  const palm = (x: number, y: number, z: number, s: number) => {
-    k.cyl(s * 0.06, s, '#9a7650', x, y, z, s * 0.04);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const leaf = k.ball(s * 0.26, '#3f9a58', x + Math.cos(a) * s * 0.22, y + s * 0.98, z + Math.sin(a) * s * 0.22);
-      leaf.scale.set(1, 0.18, 0.36);
-      leaf.rotation.set(0, -a, -0.4, 'YXZ');
-    }
-  };
-  const FALL = ['#c8502c', '#dd8a2e', '#b8402f', '#d9a838'];
-  for (let i = 0; i < 1500; i++) {
-    const x = hash(i, 1) * 1.76 - 0.88;
-    const z = hash(i, 2) * 1.76 - 0.88;
-    const pick = hash(i, 3);
-    const s = 0.045 + hash(i, 4) * 0.03;
-    if (wet(x, z) > -0.09) continue;
-    // Leave the very middle open: the turn panel sits there.
-    if (Math.abs(x) < 0.42 && Math.abs(z) < 0.2) continue;
-    const y = heightAt(x, z);
-    const w = weights(x, z);
-    const [name, share] = Object.entries(w).reduce((a, b) => (b[1] > a[1] ? b : a));
-    if (share < 0.35) continue;
-    const high = y > 0.13;
-    if (name === 'alpine' && y < 0.2 && pick < 0.3) {
-      const run = Math.abs(x - 0.5 - (z + 0.4) * 0.35) < 0.05; // ski run stays clear
-      if (!run) pine(x, y, z, s * 1.35, y > 0.08);
-    } else if (high) continue;
-    else if (name === 'autumn' && pick < 0.42) round(x, y, z, s * 1.2, FALL[i % 4]);
-    else if (name === 'desert' && pick < 0.1) cactus(x, y, z, s);
-    else if (name === 'desert' && pick < 0.17) k.ball(s * 0.2, '#b5653a', x, y + s * 0.06, z);
-    else if (name === 'beach' && pick < 0.2) palm(x, y, z, s * 1.4);
-    else if (name === 'coast' && pick < 0.12) round(x, y, z, s, '#5f8f63');
-    else if (name === 'coast' && pick < 0.22) k.ball(s * 0.28, '#8d8a86', x, y + s * 0.08, z);
-    else if (name === 'farm' && pick < 0.07) round(x, y, z, s, '#7d8a3f');
-    else if (name === 'hills' && pick < 0.12) round(x, y, z, s * 1.05, '#5d8a4a');
-    else if (name === 'city' && pick < 0.12) round(x, y, z, s, '#4f9150');
-    else if (name === 'middle' && pick < 0.13) round(x, y, z, s, i % 2 ? '#5d9a55' : '#79ad5b');
+  // Under the trees the ground is dark.
+  const shade = new Float32Array(count);
+  for (const p of plants) {
+    const reach = p.size * 0.5;
+    const [ci, cj, r] = [(p.x + 1) / step, (p.z + 1) / step, Math.ceil(reach / step) + 1];
+    for (let j = Math.max(0, Math.floor(cj) - r); j <= Math.min(N, cj + r); j++)
+      for (let i = Math.max(0, Math.floor(ci) - r); i <= Math.min(N, ci + r); i++) {
+        const d = (Math.hypot(i - ci, j - cj) * step) / reach;
+        if (d < 1) shade[j * SIDE + i] = Math.min(1, shade[j * SIDE + i] + (1 - d) * 0.7);
+      }
   }
 
+  const n = new THREE.Vector3();
+  const c = new THREE.Color();
+  const mix = new THREE.Color();
+  for (let j = 0; j < SIDE; j++)
+    for (let i = 0; i < SIDE; i++) {
+      const at = j * SIDE + i;
+      const [x, z, h] = [i * step - 1, j * step - 1, y[at]];
+      pos.set([x, h, z], at * 3);
+      uv.set([i / N, j / N], at * 2);
+      n.set(high(i - 1, j) - high(i + 1, j), 2 * step, high(i, j - 1) - high(i, j + 1)).normalize();
+      n.toArray(nor, at * 3);
+      const w = weights(x, z);
+      const patch = noise(x * 11, z * 11);
+      c.setRGB(0, 0, 0);
+      SOIL.forEach(([a, b], k) => c.add(mix.copy(a).lerp(b, patch).multiplyScalar(w[k])));
+      c.toArray(col, at * 3);
+      // Valleys see less of the sky.
+      let shut = 0;
+      for (const r of [2, 5, 10])
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]])
+          shut += Math.max(0, high(i + Math.round(dx * r), j + Math.round(dz * r)) - h) / (r * step) / 24;
+      lie.set([wet(x, z), h, Math.sqrt(1 - n.y * n.y) / Math.max(0.05, n.y), Math.min(1, shade[at] * 0.6 + shut * 1.1)], at * 4);
+      kind.set([ease(0.25, 0.6, w[DESERT]), 0.35 + 0.65 * Math.min(1, w[BEACH] + w[COAST] * 0.4 + w[MIDDLE] * 0.4), w[ALPINE], w[CITY]], at * 4);
+    }
+  const g = new THREE.BufferGeometry();
+  for (const [name, data, size] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', col, 3], ['lie', lie, 4], ['kind', kind, 4]] as const)
+    g.setAttribute(name, new THREE.BufferAttribute(data, size));
+  g.setIndex(squares(skip));
+  return g;
+}
+/** Two triangles for every `skip` by `skip` squares of the grid. */
+function squares(skip: number) {
+  const index: number[] = [];
+  for (let j = 0; j < N; j += skip)
+    for (let i = 0; i < N; i += skip) {
+      const [a, b] = [j * SIDE + i, (j + skip) * SIDE + i];
+      index.push(a, b, b + skip, a, b + skip, a + skip);
+    }
+  return index;
+}
+
+/** Where people and animals go about their business in life.ts: nothing grows there. */
+const PATHS: [number, number][][] = [
+  [[0.595, -0.368], [0.5, -0.4], [0.445, -0.43], [0.45, -0.468], [0.51, -0.485], [0.585, -0.49], [0.665, -0.51]],
+  [[-0.357, -0.612], [-0.378, -0.572], [-0.43, -0.565], [-0.5, -0.603], [-0.585, -0.6], [-0.635, -0.565], [-0.49, -0.555], [-0.515, -0.505]],
+  [[-0.232, -0.6], [-0.19, -0.632], [-0.14, -0.62], [-0.112, -0.592], [-0.1, -0.64], [-0.13, -0.705], [-0.18, -0.745], [-0.225, -0.758]],
+  [[-0.698, 0.15], [-0.65, 0.105], [-0.605, 0.085], [-0.575, 0.11], [-0.585, 0.142], [-0.64, 0.14]],
+  [[0.033, 0.495], [0.01, 0.535], [-0.06, 0.54], [-0.1, 0.51], [-0.095, 0.47], [-0.03, 0.455]],
+  [[-0.16, 0.515], [-0.2, 0.535], [-0.248, 0.525]],
+  [[0.38, 0.52], [0.38, 0.58]],
+  [[0, 0.665], [0, 0.63]],
+  [[0.43, 0.612], [0.35, 0.645], [0.3, 0.64]],
+  // The ski run, under the lift.
+  [[0.47, -0.09], [0.53, -0.19], [0.62, -0.34]],
+  // Chalets.
+  [[0.56, -0.02], [0.57, -0.02]],
+  [[0.44, -0.1], [0.45, -0.1]],
+  [[0.355, -0.2], [0.365, -0.2]],
+  // The mill and its chimneys.
+  [[0.42, 0.66], [0.64, 0.65]],
+  [[-0.08, 0.84], [-0.08, 0.85]],
+];
+function toSegment(x: number, z: number, [ax, az]: [number, number], [bx, bz]: [number, number]) {
+  const [dx, dz] = [bx - ax, bz - az];
+  const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(x - ax - dx * t, z - az - dz * t);
+}
+const inTheWay = (x: number, z: number, room: number) => PATHS.some((p) => p.some((a, i) => i > 0 && toSegment(x, z, p[i - 1], a) < room));
+
+/** Fields in the farmland: middle, half width and depth, turn. Crops in rows along x. The tractor works the first. */
+export const FIELDS: [number, number, number, number, number][] = [
+  [0.24, 0.69, 0.095, 0.07, 0],
+  [0.36, 0.785, 0.1, 0.045, 0.12],
+  [0.6, 0.79, 0.1, 0.055, -0.08],
+  [0.16, 0.84, 0.075, 0.045, 0.1],
+];
+const inField = (x: number, z: number, room: number) =>
+  FIELDS.some(([a, b, w, d, turn]) => {
+    const [dx, dz, c, s] = [x - a, z - b, Math.cos(turn), Math.sin(turn)];
+    return Math.abs(dx * c + dz * s) < w + room && Math.abs(dz * c - dx * s) < d + room;
+  });
+
+/** Towers behind Park Place and Boardwalk: place, height, width. */
+const TOWERS: [number, number, number, number][] = [
+  [0.62, 0.3, 0.16, 0.046], [0.7, 0.37, 0.23, 0.05], [0.55, 0.37, 0.12, 0.044], [0.62, 0.44, 0.18, 0.046], [0.77, 0.44, 0.14, 0.046],
+  [0.55, 0.51, 0.085, 0.044], [0.7, 0.3, 0.13, 0.04], [0.7, 0.51, 0.15, 0.044], [0.77, 0.37, 0.1, 0.04], [0.62, 0.37, 0.1, 0.05],
+  [0.7, 0.44, 0.11, 0.048], [0.62, 0.51, 0.07, 0.05], [0.55, 0.44, 0.06, 0.05], [0.77, 0.51, 0.065, 0.048], [0.77, 0.3, 0.08, 0.044], [0.55, 0.3, 0.07, 0.044],
+];
+
+/** Everything that grows, and boulders: most in woods and clumps, a few on their own. */
+function plant(tries: number): Plant[] {
+  const out: Plant[] = [];
+  const FALL = ['#a8431f', '#c4752a', '#8f3322', '#bd8f33', '#7d6a2c', '#b5561f'];
+  for (let i = 0; i < tries; i++) {
+    const [x, z] = [hash(i, 1) * 1.84 - 0.92, hash(i, 2) * 1.84 - 0.92];
+    const depth = wet(x, z);
+    if (depth > -0.07) continue;
+    const w = weights(x, z);
+    const best = w.indexOf(Math.max(...w));
+    if (w[best] < 0.3) continue;
+    const name = NAMES[best];
+    const y = heightAt(x, z);
+    const [pick, r, tone] = [hash(i, 3), hash(i, 4), hash(i, 5)];
+    // Woods here, clearings there.
+    const wood = ease(0.42, 0.68, noise(x * 7 + 3, z * 7 + 8) * 0.7 + noise(x * 17, z * 17) * 0.3);
+    const slope = Math.hypot(heightAt(x + 0.01, z) - y, heightAt(x, z + 0.01) - y) / 0.01;
+    if (inTheWay(x, z, 0.034) || (name === 'farm' && inField(x, z, 0.015))) continue;
+    if (TOWERS.some(([a, b, , s]) => Math.max(Math.abs(x - a), Math.abs(z - b)) < s / 2 + 0.012)) continue;
+    const add = (type: Plant['type'], size: number, color: string) => out.push({ type, x, y, z, size, color, turn: r * 6.28, tone: 0.82 + tone * 0.36 });
+    const s = 0.044 + r * 0.03;
+    if (name === 'alpine') {
+      // Pines thin out towards the tree line.
+      if (y < 0.19 && slope < 1.5 && pick < (0.14 + 0.62 * wood) * ease(0.2, 0.08, y)) add('pine', s * 1.25, y > 0.1 ? '#4d6b5c' : '#2d5334');
+      else if (pick > 0.985) add('rock', s * 0.4, '#8b8984');
+    } else if (y > 0.13 || slope > 1.1) {
+      if (pick > 0.95 && y < 0.2) add('rock', s * 0.35, w[DESERT] > 0.3 ? '#a2643f' : '#8b8984');
+    } else if (name === 'autumn') {
+      if (pick < 0.12 + 0.75 * wood) add('leafy', s * 1.1, FALL[Math.floor(tone * 5.99)]);
+      else if (pick > 0.93) add('bush', s * 0.5, '#86602c');
+    } else if (name === 'desert') {
+      if (pick < 0.055) add('cactus', s * 0.95, '#56784a');
+      else if (pick < 0.16) add('bush', s * 0.36, tone < 0.5 ? '#83824f' : '#94834f');
+      else if (pick < 0.24) add('rock', s * (0.2 + 0.35 * tone), '#a8653d');
+    } else if (name === 'beach') {
+      if (pick < 0.03 + 0.24 * wood) add('palm', s * 1.35, '#4c8038');
+      else if (pick > 0.93) add('bush', s * 0.4, '#6d8a45');
+    } else if (name === 'coast') {
+      if (pick < 0.03 + 0.3 * wood) add(tone < 0.5 ? 'pine' : 'leafy', s, tone < 0.5 ? '#35573c' : '#4c6f3b');
+      else if (pick > 0.86) add('rock', s * (0.25 + 0.4 * tone), '#87847d');
+    } else if (name === 'farm') {
+      if (pick < 0.02 + 0.2 * wood) add('leafy', s, '#64752f');
+      else if (pick > 0.95) add('bush', s * 0.45, '#6e7a37');
+    } else if (name === 'hills') {
+      if (pick < 0.02 + 0.3 * wood) add('leafy', s * 1.05, '#55702f');
+      else if (pick > 0.93) add('bush', s * 0.42, '#7c7f3b');
+    } else if (name === 'city') {
+      if (pick < 0.05 + 0.24 * wood) add('leafy', s * 0.9, '#48743a');
+    } else if (pick < 0.03 + 0.42 * wood) add('leafy', s, tone < 0.4 ? '#4d7434' : '#5b7f3a');
+    else if (pick > 0.95) add('bush', s * 0.45, '#587f3c');
+  }
+  // Hedges and a few trees along the edges of the fields.
+  for (const [n, [a, b, w, d, turn]] of FIELDS.entries())
+    for (let i = 0; n && i < 16; i++) {
+      const [u, v] = i < 10 ? [((i + 0.5) / 10) * 2 - 1, 1] : [1, ((i - 9.5) / 6) * 2 - 1];
+      const [lx, lz, c, s] = [u * (w + 0.006), v * (d + 0.006), Math.cos(turn), Math.sin(turn)];
+      const [x, z] = [a + lx * c - lz * s, b + lx * s + lz * c];
+      if (wet(x, z) > -0.07 || Math.max(Math.abs(x), Math.abs(z)) > 0.93) continue;
+      const tall = hash(i, n + 60) < 0.2;
+      out.push({ type: tall ? 'leafy' : 'bush', x, y: heightAt(x, z), z, size: tall ? 0.05 : 0.026, color: '#536b2f', turn: i, tone: 0.85 + hash(i, n) * 0.3 });
+    }
+  return out;
+}
+
+/** What people have built: chalets, the lift, the mill, the lighthouse and the bridge. */
+function buildings(): THREE.BufferGeometry {
+  const k = new Kit('#1c64d9');
+  const on = (x: number, z: number, fn: (y: number) => void) => fn(heightAt(x, z));
   // Alpine: chalets at the foot of the run, and a chairlift up it.
   for (const [x, z] of [[0.56, -0.02], [0.44, -0.1], [0.36, -0.2]])
     on(x, z, (y) => {
@@ -240,20 +339,12 @@ function scenery(): THREE.BufferGeometry {
     }
     last = p;
   }
-  // City: a cluster of towers behind Park Place and Boardwalk.
-  for (const [i, [x, z, h]] of ([[0.62, 0.3, 0.16], [0.7, 0.36, 0.22], [0.56, 0.4, 0.12], [0.66, 0.47, 0.17], [0.74, 0.5, 0.13], [0.58, 0.54, 0.09], [0.74, 0.25, 0.12]] as const).entries())
-    on(x, z, (y) => {
-      const c = ['#7f9cc4', '#a9bedb', '#5f82b8', '#d5dde8'][i % 4];
-      k.box(0.05, h, 0.05, c, x, y, z);
-      for (let f = 1; f < h / 0.022; f++) k.box(0.052, 0.004, 0.052, '#eef2f8', x, y + f * 0.022, z);
-      k.box(0.03, 0.015, 0.03, '#eef2f8', x, y + h, z);
-    });
-  // Farmland: ploughed strips, a barn, and an old mill with chimneys.
-  for (let i = 0; i < 4; i++) k.box(0.17, 0.006, 0.022, i % 2 ? '#c9b04f' : '#8c7a3c', 0.24, heightAt(0.24, 0.72) + 0.012, 0.64 + i * 0.032);
+  // The old mill, with a saw-tooth roof and two chimneys.
   on(0.5, 0.66, (y) => {
-    k.box(0.15, 0.05, 0.07, '#8b5a46', 0.5, y, 0.66);
-    for (let i = 0; i < 4; i++) k.gable(0.036, 0.022, 0.07, '#5d534c', 0.443 + i * 0.038, y + 0.05, 0.66, true);
-    for (const x of [0.6, 0.63]) k.cyl(0.011, 0.14, '#9a6a52', x, y, 0.64, 0.008);
+    k.box(0.15, 0.05, 0.07, '#7d5140', 0.5, y, 0.66);
+    for (let i = 0; i < 4; i++) k.gable(0.036, 0.022, 0.07, '#544b45', 0.443 + i * 0.038, y + 0.05, 0.66, true);
+    for (let i = 0; i < 6; i++) k.win(0.44 + i * 0.024, y + 0.015, 0.696, 0.01, 0.016, '#5d3b2f', '#c9b98a');
+    for (const x of [0.6, 0.63]) k.cyl(0.011, 0.14, '#8a5f49', x, y, 0.64, 0.008);
   });
   // A lighthouse on the point. The boats and the lift's cabins move, so they are in life.ts.
   on(-0.08, 0.84, (y) => {
@@ -261,21 +352,77 @@ function scenery(): THREE.BufferGeometry {
     k.cone(0.02, 0.02, '#46515c', -0.08, y + 0.12, 0.84);
   });
   // A red-orange suspension bridge over the lake's far shore, by the golden hills.
-  for (const x of [-0.08, 0.14]) for (const z of [-0.155, -0.125]) k.box(0.008, 0.1, 0.008, '#c8502c', x, LEVEL, z);
-  k.box(0.42, 0.006, 0.032, '#c8502c', 0.03, LEVEL + 0.034, -0.14);
+  const RED = '#b04a2c';
+  for (const x of [-0.08, 0.14])
+    for (const z of [-0.155, -0.125]) {
+      k.box(0.008, 0.104, 0.007, RED, x, LEVEL, z);
+      for (const y of [0.06, 0.092]) k.box(0.005, 0.005, 0.03, RED, x, LEVEL + y, -0.14);
+    }
+  k.box(0.42, 0.005, 0.032, RED, 0.03, LEVEL + 0.032, -0.14);
+  k.box(0.42, 0.001, 0.025, '#4a4b4e', 0.03, LEVEL + 0.037, -0.14);
+  // The cables hang from tower to tower, and run down to the banks.
+  const cable = (x: number) => {
+    const u = (x - 0.03) / 0.11;
+    return LEVEL + 0.043 + (Math.abs(u) < 1 ? u * u * 0.058 : 0.058 * Math.max(0, 1 - (Math.abs(u) - 1) / 0.9));
+  };
   for (const z of [-0.155, -0.125])
-    for (let i = 0; i < 12; i++) {
-      const u = (i + 0.5) / 12;
-      k.box(0.0205, 0.004, 0.003, '#c8502c', -0.08 + u * 0.22, LEVEL + 0.046 + (2 * u - 1) ** 2 * 0.05, z);
+    for (let i = 0; i < 28; i++) {
+      const [x, next] = [i, i + 1].map((n) => -0.179 + (n / 28) * 0.418);
+      const [y, to] = [cable(x), cable(next)];
+      k.box(Math.hypot(next - x, to - y), 0.0022, 0.0022, RED, (x + next) / 2, (y + to) / 2 - 0.0011, z).rotation.z = Math.atan2(to - y, next - x);
+      if (i) k.box(0.0008, Math.max(0.001, y - LEVEL - 0.036), 0.0008, RED, x, LEVEL + 0.036, z);
     }
   return k.merge();
 }
+function towers(): THREE.BufferGeometry {
+  const k = new Kit('#1c64d9');
+  for (const [i, [x, z, h, s]] of TOWERS.entries()) {
+    const y = heightAt(x, z) - 0.004;
+    const c = ['#6d89ab', '#c3c8cc', '#4f6d94', '#b7a995', '#8fa3b5'][i % 5];
+    // The tall ones step back on the way up.
+    const steps = h > 0.13 ? [[1, 0.62], [0.78, 0.28], [0.52, 0.1]] : [[1, 1]];
+    let from = y;
+    for (const [wide, part] of steps) {
+      k.box(s * wide, h * part, s * wide, c, x, from, z);
+      from += h * part;
+    }
+    const top = s * steps[steps.length - 1][0];
+    k.box(top * 0.4, 0.007, top * 0.5, '#9aa0a6', x + top * 0.12, from, z);
+    if (h > 0.17) k.cyl(0.0016, 0.035, '#d5d9dd', x, from, z);
+  }
+  return k.merge();
+}
 
-/** The whole landscape as one mesh, 2 units across. `userData.terrain` is the ground without its trees. */
-export function landModel(): THREE.Mesh {
-  const ground = terrain();
-  const mesh = new THREE.Mesh(mergeGeometries([ground, scenery()]), material);
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.userData.terrain = ground;
-  return mesh;
+/** The landscape, 2 units across, and simpler shapes of it for life.ts to hide things behind and cast shadows on. */
+export interface Land extends THREE.Group {
+  userData: { terrain: THREE.BufferGeometry; whole: THREE.BufferGeometry; dispose: () => void };
+}
+/** `light` is for small boards: fewer trees and larger triangles, which don't show at that size, so a phone keeps up. */
+export function landModel(renderer: THREE.WebGLRenderer, light = false): Land {
+  const plants = plant(light ? 4200 : 6500);
+  const [ground, built, tall] = [terrain(plants, light ? 2 : 1), buildings(), towers()];
+  const paint = new GroundPaint(renderer, ground, FIELDS);
+  const root = new THREE.Group();
+  const add = (mesh: THREE.Mesh) => {
+    mesh.castShadow = mesh.receiveShadow = true;
+    root.add(mesh);
+    return mesh;
+  };
+  add(new THREE.Mesh(ground, paint.material));
+  add(new THREE.Mesh(built, material));
+  add(new THREE.Mesh(tall, towerMaterial));
+  const { meshes, stand } = grow(plants);
+  meshes.forEach(add);
+  for (const m of meshes) if (m.name === 'bush') m.castShadow = false; // too low to throw one worth the cost
+
+  const terrainLite = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'color']) terrainLite.setAttribute(name, ground.getAttribute(name));
+  terrainLite.setIndex(squares(2));
+  const whole = mergeGeometries([terrainLite.toNonIndexed(), built, tall, stand]);
+  const dispose = () => {
+    paint.dispose();
+    for (const g of [ground, built, tall, terrainLite, whole, stand, ...meshes.map((m) => m.geometry)]) g.dispose();
+    meshes.forEach((m) => m.dispose());
+  };
+  return Object.assign(root, { userData: { terrain: terrainLite, whole, dispose } });
 }

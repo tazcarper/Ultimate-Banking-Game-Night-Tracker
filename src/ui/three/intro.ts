@@ -16,7 +16,7 @@ export interface IntroStage {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
-  land: THREE.Mesh;
+  land: THREE.Object3D;
   /** Every piece, in turn order. */
   tokens: () => { root: THREE.Object3D; lift: THREE.Object3D; ring: THREE.Object3D; size: number; land: () => void }[];
   sound: (s: Sfx) => void;

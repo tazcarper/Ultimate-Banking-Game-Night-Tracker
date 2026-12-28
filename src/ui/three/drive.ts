@@ -30,7 +30,7 @@ export interface DriveStage {
   /** The token's model, with its `userData.wheels`. The drive moves it, inside `scenery.root`. */
   model: THREE.Object3D;
   /** The inner landscape, sized to the board. */
-  land: THREE.Mesh;
+  land: THREE.Object3D;
   scenery: Scenery;
   /** Board size in px. */
   w: number;
