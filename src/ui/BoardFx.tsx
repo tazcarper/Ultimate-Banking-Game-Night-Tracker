@@ -4,6 +4,7 @@ import type { GameState } from '../engine/engine';
 import { TokenSprite, restFacing } from './TokenSprite';
 import type { BoardScene, Lot, Slide, TokenInfo, View } from './three/scene';
 import { play } from './sound';
+import { PACE, TRAVEL, animationSpeed, onAnimationSpeed, paceAll, paced } from './speed';
 
 /**
  * Direction tokens travel along the board map. 1 follows board order
@@ -208,6 +209,10 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         board.style.transform = f?.board ?? '';
         board.style.visibility = f?.land && !f.board ? 'hidden' : '';
       };
+      const unpace = onAnimationSpeed((speed) => {
+        sc.timeScale = speed;
+        board.parentElement!.style.setProperty('--speed', String(speed));
+      });
       sc.provider = () => tokenInfos(board, stateRef.current);
       const fit = () => {
         const view = boardView(board.clientWidth, Number(board.dataset.spin ?? 0));
@@ -222,6 +227,8 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         const middle = board.querySelector<HTMLElement>('.board-center');
         if (resized && land && middle) {
           sc.paintLand(land, middle.offsetWidth);
+          const life = stage.querySelector<HTMLCanvasElement>('.board-life');
+          if (life) sc.enliven(life, middle.offsetWidth);
           stage.classList.add('landscaped');
         }
         sc.setHoods(lots(board));
@@ -238,6 +245,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
       ro.observe(board);
       cleanup = () => {
         window.clearTimeout(idle);
+        unpace();
         ro.disconnect();
         sc.onDrive?.(null);
         sc.dispose();
@@ -375,7 +383,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
 
 /** The property cell takes the hit, and the whole board gives a tiny jolt. */
 function jolt(board: HTMLElement, space: number) {
-  board
+  const hit = board
     .querySelector<HTMLElement>(`[data-space="${space}"]`)
     ?.animate(
       [
@@ -387,7 +395,7 @@ function jolt(board: HTMLElement, space: number) {
       ],
       { duration: 420, easing: 'ease-out' },
     );
-  board.animate(
+  const shake = board.animate(
     [
       { transform: 'none' },
       { transform: 'translate(0, 2px)' },
@@ -400,6 +408,7 @@ function jolt(board: HTMLElement, space: number) {
       easing: 'ease-out',
     },
   );
+  for (const a of [hit, shake]) if (a) a.playbackRate = animationSpeed();
 }
 
 // ---- Token hops ----------------------------------------------------------
@@ -420,13 +429,14 @@ const hopWeight = (i: number, steps: number) => (steps < 3 ? 1 : 1 + 0.9 * (1 - 
 function hopTimes(steps: number) {
   const w = Array.from({ length: steps }, (_, i) => hopWeight(i, steps));
   const unit = (hopMs(steps) * steps) / w.reduce((x, y) => x + y, 0);
-  return w.map((x) => x * unit * (steps < 3 ? 1.25 : 1.12));
+  return w.map((x) => (x * unit * (steps < 3 ? 1.25 : 1.12)) / TRAVEL);
 }
 
+/** At normal speed. */
 function moveDuration(m: Move) {
-  if (m.fly) return FLY;
+  if (m.fly) return FLY / PACE;
   const steps = m.path.length - 1;
-  return ANTICIPATE + hopTimes(steps).reduce((x, y) => x + y, 0) + SETTLE - 120;
+  return (ANTICIPATE + hopTimes(steps).reduce((x, y) => x + y, 0) + SETTLE - 120) / PACE;
 }
 
 function dust(board: HTMLElement, layer: HTMLElement | null, pt: Point, big = false) {
@@ -437,7 +447,8 @@ function dust(board: HTMLElement, layer: HTMLElement | null, pt: Point, big = fa
   d.style.top = `${pt.y + Math.min(pt.w, pt.h) * 0.18}px`;
   d.innerHTML = '<i></i><i></i><i></i>' + (big ? '<i></i><i></i><b></b>' : '');
   host.appendChild(d);
-  window.setTimeout(() => d.remove(), big ? 800 : 520);
+  paceAll(d);
+  window.setTimeout(() => d.remove(), paced(big ? 800 : 520));
 }
 
 function Mover({ board, move, state, onDone }: { board: HTMLElement; move: Move; state: GameState; onDone: () => void }) {
@@ -464,7 +475,7 @@ function Mover({ board, move, state, onDone }: { board: HTMLElement; move: Move;
     const towards = (a: Point, b: Point) => Math.round((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI / 90) * 90;
     const end = restFacing(move.path[move.path.length - 1]);
     const timers: number[] = [];
-    const later = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
+    const later = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, paced(ms) / PACE));
 
     let frames: Keyframe[];
     let duration: number;
@@ -533,6 +544,7 @@ function Mover({ board, move, state, onDone }: { board: HTMLElement; move: Move;
       later(t, () => dust(board, layer, last, true));
     }
     const anim = el.animate(frames, { duration, easing: 'linear', fill: 'forwards' });
+    anim.playbackRate = PACE * animationSpeed();
     anim.onfinish = () => {
       el.classList.add('landed');
       later(170, onDone);
@@ -550,37 +562,18 @@ function Mover({ board, move, state, onDone }: { board: HTMLElement; move: Move;
 }
 
 function HouseDrop({ board, drop, owner, state, onDone }: { board: HTMLElement; drop: Drop; owner: number | null; state: GameState; onDone: () => void }) {
+  const ref = useRef<HTMLSpanElement>(null);
   const [pt] = useState(() => centre(board, DEED_SPACE[drop.deed]));
   useLayoutEffect(() => {
     if (!pt) return onDone();
     const timers: number[] = [];
-    const later = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
+    const later = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, paced(ms)));
+    paceAll(ref.current);
     const impact = drop.delay + (drop.up ? HOUSE_MS * 0.28 : 0);
     later(impact, () => {
       play(drop.up ? 'thud' : 'down');
       if (!drop.up) return;
-      // The property cell takes the hit, and the whole board gives a tiny jolt.
-      const cell = board.querySelector<HTMLElement>(`[data-space="${DEED_SPACE[drop.deed]}"]`);
-      cell?.animate(
-        [
-          { transform: 'none' },
-          { transform: 'translateY(3px) scale(1.06, 0.9)', offset: 0.2 },
-          { transform: 'translateY(-2px) scale(0.97, 1.04)', offset: 0.5 },
-          { transform: 'translateY(1px) scale(1.01, 0.99)', offset: 0.75 },
-          { transform: 'none' },
-        ],
-        { duration: 420, easing: 'ease-out' },
-      );
-      board.animate(
-        [
-          { transform: 'none' },
-          { transform: 'translate(0, 2px)' },
-          { transform: 'translate(-1px, -1px)' },
-          { transform: 'translate(1px, 0)' },
-          { transform: 'none' },
-        ],
-        { duration: 220, easing: 'ease-out' },
-      );
+      jolt(board, DEED_SPACE[drop.deed]);
     });
     later(drop.delay + HOUSE_MS + 60, onDone);
     return () => timers.forEach((x) => window.clearTimeout(x));
@@ -592,6 +585,7 @@ function HouseDrop({ board, drop, owner, state, onDone }: { board: HTMLElement; 
   const fall = size * 2.8;
   return (
     <span
+      ref={ref}
       className={`drop ${drop.up ? 'up' : 'down'}`}
       style={{
         left: pt.x,

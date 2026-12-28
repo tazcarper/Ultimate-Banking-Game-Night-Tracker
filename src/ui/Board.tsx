@@ -83,6 +83,7 @@ export function Board({
     <div className="board-stage" onClick={(e) => e.target === e.currentTarget && fx.skip()}>
       {!bare && <div className="drive-sky" aria-hidden />}
       {!bare && <canvas className="board-land" aria-hidden />}
+      {!bare && <canvas className="board-land board-life" aria-hidden />}
       <div
         className={`board ${picking ? 'picking' : ''} ${picking?.focused ? 'focused' : ''} ${fx.three ? 'three' : ''}`}
         ref={setEl}

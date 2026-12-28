@@ -2424,6 +2424,7 @@ h3 {
   margin-top: calc(-5.6% - var(--pad, 0px));
   width: calc(100% + 2 * var(--pad, 0px));
   display: block;
+  pointer-events: none; /* they reach past the board, over the buttons above it */
 }
 /* Street-level drive: the stage becomes a window onto the street, and the page's board is laid under
    the 3D one with a matrix (see flatBoard in scene.ts) until the ground covers it. */
@@ -2452,6 +2453,7 @@ h3 {
 .driving .board-center,
 .driving .house-slot {
   opacity: 0;
+  transition-duration: calc(0.13s / var(--speed, 1));
 }
 .drive-sky {
   position: absolute;
@@ -2490,6 +2492,14 @@ h3 {
 }
 .board-stage:has(> .picking) .board-land {
   filter: brightness(0.5) saturate(0.7);
+}
+/* Redrawn all the time, so it fades instead: a filter would cost too much. */
+.board-land.board-life {
+  transition: opacity 0.35s;
+}
+.board-stage:has(> .picking) .board-land.board-life {
+  filter: none;
+  opacity: 0.35;
 }
 /* In 3D the DOM tokens only hold each token's place; the 3D layer draws them. */
 .board.three .tok {
@@ -3336,6 +3346,30 @@ h3 {
 }
 .rename input:focus {
   outline: 2px solid var(--gold);
+}
+.speed {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  margin-bottom: 14px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.speed label {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.speed output {
+  font-weight: 700;
+  color: var(--text);
+}
+.speed input {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  accent-color: var(--gold);
 }
 .hm-go {
   justify-content: space-between;

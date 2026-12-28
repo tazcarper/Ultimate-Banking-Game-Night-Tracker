@@ -56,7 +56,8 @@ The map isn't just coloured squares. All 22 properties have their own building, 
 - 🏘️ **Eight neighbourhoods.** Each colour set is a different place, from a New England fishing village to San Francisco Victorians. The set's colour shows up in doors, awnings, trim and flags.
 - 🏔️ **A landscape in the middle.** The land matches the houses beside it: desert mesas by the adobe homes, a ski mountain by the luxury ones, a palm beach by the Miami hotels, all around one lake.
 - 🚗 **Street-level rides.** When one token moves forward, the camera swoops down and follows it from the side, around the corners and back up to the board. The car bounces along the road, the ship sails a canal, and the jet and helicopter take off and land.
-- 👆 **Never in the way.** Balances and buttons stay on screen the whole time, and a tap on the view skips ahead.
+- 🎣 **Signs of life.** Clouds drift, boats bob and the ski lift runs. Now and then something small happens: a skier carves down the mountain, someone lands a fish, or a deer steps out of the woods. Only one at a time, so you have to be looking.
+- 👆 **Never in the way.** Balances and buttons stay on screen the whole time, and a tap on the view skips ahead. You can slow every animation to half speed or double it under ⚙.
 
 <div align="center">
 <img src="docs/screenshots/drive.webp" alt="Animation: the camera drops from the board to the street, follows the red car past pink hotels, adobe villas and brick row houses, then rises back to the board" width="600">
@@ -174,7 +175,8 @@ npm run build:single  # one self-contained HTML file → dist-single/index.html
 - **`api/games/`** holds the cloud-save functions (Vercel Functions talking to Upstash's REST API). Each game is saved with a revision number, and a save based on an old revision is refused, so two devices can't overwrite each other.
 - **`src/ui/store.ts`** keeps each game on the device and in step with the cloud, checking for other devices' moves every few seconds.
 - **`src/ui/`** holds the screens: setup, board map, property and Event sheets, auction, debt, game over, and the effects layer (coins, sounds, confetti).
-- **`src/ui/three/`** is the 3D board layer (Three.js, lazy-loaded): a neighbourhood on every property (`hoods.ts`), the landscape in the middle (`land.ts`), animated tokens (`models.ts`), quick-build houses, jail bars and particle effects. When one piece moves, the camera follows it along its street (`drive.ts`); tap the view to skip ahead. Browsers without WebGL fall back to 2D sprites.
+- **`src/ui/speed.ts`** is the one place that sets how fast animations play.
+- **`src/ui/three/`** is the 3D board layer (Three.js, lazy-loaded): a neighbourhood on every property (`hoods.ts`), the landscape in the middle (`land.ts`), the people and animals living in it (`life.ts`), animated tokens (`models.ts`), quick-build houses, jail bars and particle effects. When one piece moves, the camera follows it along its street (`drive.ts`); tap the view to skip ahead. Browsers without WebGL fall back to 2D sprites.
 - Player colours match the game's pieces: red car, blue ship, white jet, green helicopter. Every player is also shown by their token, so nothing relies on colour alone. Animations always play, even with the OS reduce-motion setting on.
 
 ### 🎬 Animation Lab

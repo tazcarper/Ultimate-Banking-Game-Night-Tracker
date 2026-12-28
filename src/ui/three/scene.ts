@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { hoodModel, material, parkModel } from './hoods';
 import { FAR_FOG, SKY, LAP, Scenery, StreetDrive, at as roadAt, cornerModel, driveMs, routeTo, type Home, type TokenKind } from './drive';
+import { PACE, TRAVEL } from '../speed';
 import { landModel } from './land';
+import { LifeLayer } from './life';
 import { houseModel, jailModel, puffTexture, tokenModel } from './models';
 
 /**
@@ -123,7 +125,7 @@ const D2R = Math.PI / 180;
 /** Darkness of shadows on the board. */
 const SHADE = 0.42;
 /** Time for the tags and the turn panel to fade before a drive, in ms. */
-const DRIVE_WAIT = 180;
+const DRIVE_WAIT = 120;
 const baseRatio = () => Math.min(2, window.devicePixelRatio || 1);
 /** Jet's landing circle, and how long a car or boat takes to cross the board to Jail. */
 const CIRCLE = 1500;
@@ -224,6 +226,8 @@ export class BoardScene {
   private builds: Build[] = [];
   private hoods = new Map<number, THREE.Mesh>();
   private landscape: THREE.Mesh | null = null;
+  /** People, boats and clouds in the landscape. */
+  private alive: LifeLayer | null = null;
   private corners: THREE.Mesh[] = [];
   private hoodHome = new Map<number, { x: number; z: number; sx: number; sy: number; sz: number }>();
   private sliding = false;
@@ -248,7 +252,7 @@ export class BoardScene {
   /** Called every few frames to pick up layout changes the app didn't re-render for. */
   provider?: () => TokenInfo[];
   private frame = 0;
-  /** Playback speed (1 = normal) and pause, for reviewing animations. */
+  /** Playback speed (1 = normal): the player's choice, or the Animation Lab's. And pause, for the Lab. */
   timeScale = 1;
   paused = false;
   /** Current scene time in ms; delays passed to build/jail are in scene time. */
@@ -291,7 +295,9 @@ export class BoardScene {
     cancelAnimationFrame(this.raf);
     for (const m of this.hoods.values()) m.geometry.dispose();
     for (const m of this.corners) m.geometry.dispose();
+    this.alive?.dispose();
     this.landscape?.geometry.dispose();
+    this.landscape?.userData.terrain.dispose();
     this.scenery?.dispose();
     this.renderer.dispose();
   }
@@ -357,6 +363,21 @@ export class BoardScene {
     this.scene.remove(this.landscape);
     away.forEach((o) => (o.visible = true));
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Bring the landscape to life, on another canvas just above its picture. */
+  enliven(canvas: HTMLCanvasElement, inner: number) {
+    if (!this.landscape || !this.view) return;
+    try {
+      this.alive ??= new LifeLayer(canvas, this.landscape.userData.terrain, this.landscape.geometry);
+    } catch {
+      return; // no second WebGL context: the landscape simply holds still
+    }
+    this.alive.resize(this.w + this.view.pad * 2, this.h + this.view.pad * 2, baseRatio(), inner / 2);
+  }
+  /** Play one of life's moments now, for screenshots and test clips. */
+  moment(name: string) {
+    this.alive?.life.play(name);
   }
 
   /** Put every neighborhood on its lot. Models are built once and moved when the board resizes. */
@@ -512,11 +533,11 @@ export class BoardScene {
     return !!this.toks.get(id)?.trip || this.drive?.tok.info.id === id;
   }
 
-  /** Time the trip will take, so other effects can wait for it. */
+  /** Time the trip will take on the scene's clock, so other effects can wait for it. */
   static tripMs(steps: number, fly: boolean, token: string) {
     const ground = token === 'car' || token === 'ship';
-    if (fly) return ground ? 260 + JAIL_DRIVE + 320 : 1000;
-    return 260 + Math.min(1900, 380 + steps * 62) + (token === 'jet' ? CIRCLE + ROLL + TAKEOFF : 0) + (token === 'car' ? BURNOUT - 260 : 0) + 320;
+    if (fly) return ground ? 260 + JAIL_DRIVE / TRAVEL + 320 : 480 + 520 / TRAVEL;
+    return 260 + Math.min(1900, 380 + steps * 62) / TRAVEL + (token === 'jet' ? CIRCLE + ROLL + TAKEOFF : 0) + (token === 'car' ? BURNOUT - 260 : 0) + 320;
   }
 
   // ---------------------------------------------------------------- street-level drive
@@ -984,7 +1005,9 @@ export class BoardScene {
     const raw = (now - this.last) / 1000;
     const real = Math.min(0.05, raw);
     this.last = now;
-    const dt = this.paused ? 0 : real * this.timeScale;
+    // Trips are written at a gentler pace than they play.
+    const pace = [...this.toks.values()].some((t) => t.trip) ? PACE : 1;
+    const dt = this.paused ? 0 : real * this.timeScale * pace;
     this.now += dt * 1000;
     if (!this.w) return;
     if (this.provider && this.frame++ % 6 === 0) this.sync(this.provider());
@@ -994,6 +1017,7 @@ export class BoardScene {
     this.stepParticles(dt);
     this.stepSkids(dt);
     this.stepDrive(dt, raw);
+    this.alive?.step(this.paused ? 0 : real, this.camera, this.landscape?.parent ? this.landscape : null, this.drive?.run.near ?? 0, raw);
     this.renderer.render(this.scene, this.camera);
   }
 

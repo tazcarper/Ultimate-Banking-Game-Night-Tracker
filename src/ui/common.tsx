@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { paced } from './speed';
 
 /** Each token's colour matches its piece in the board game. All are bright enough to carry dark text. */
 export const TOKENS = [
@@ -26,7 +27,7 @@ export function RollingNumber({ value, prefix = M }: { value: number; prefix?: s
     if (start === value) return;
     setDir(value > start ? 'up' : 'down');
     const t0 = performance.now();
-    const dur = Math.min(900, 300 + Math.abs(value - start) / 3);
+    const dur = paced(Math.min(900, 300 + Math.abs(value - start) / 3));
     let raf = 0;
     const step = (t: number) => {
       const k = Math.min(1, (t - t0) / dur);

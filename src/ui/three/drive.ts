@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PACE, TRAVEL } from '../speed';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BOARD, COLOR_HEX, DEED_BY_ID } from '../../data/game';
 import { Kit } from './hoods';
@@ -323,8 +324,8 @@ export interface Rest {
 }
 
 /** Pace of the whole sequence. Its timings are written for 1. */
-const TEMPO = 1.25;
-/** However far it goes, the token is under way for at most this long. */
+const TEMPO = 1.25 * PACE;
+/** However far it goes, the token is under way for at most this long (before `TRAVEL`). */
 const LONGEST = 9;
 
 /** How much faster the trip runs once someone taps to skip it. */
@@ -334,7 +335,7 @@ const HURRY = 7;
 function plan(token: TokenKind, length: number) {
   const flies = token === 'jet' || token === 'helicopter';
   const pace = { car: 118, ship: 92, jet: 112, helicopter: 112 }[token];
-  const driveTime = Math.min(LONGEST, Math.max(flies ? 3.4 : 2.2, length / pace));
+  const driveTime = Math.min(LONGEST, Math.max(flies ? 3.4 : 2.2, length / pace)) / TRAVEL;
   // The helicopter lifts off before it sets out, and comes straight down once it has arrived.
   const start = PULL_AWAY + (token === 'helicopter' ? 0.8 : 0);
   // Aircraft are down and still before the camera leaves; the car and ship are left mid-stop.
@@ -468,7 +469,7 @@ export class StreetDrive {
   private along(t: number) {
     const u = clamp01((t - this.start) / this.driveTime);
     // A long drive does not take longer to get going or to stop.
-    const brisk = Math.min(1, 7 / this.driveTime);
+    const brisk = Math.min(1, 7 / TRAVEL / this.driveTime);
     const [a, b] = (this.token === 'jet' ? [0.26, 0.32] : this.flies ? [0.3, 0.34] : [0.22, 0.2]).map((n) => n * brisk);
     const v = 1 / (1 - a / 2 - b / 2);
     if (u < a) return (v * u * u) / (2 * a);
@@ -547,7 +548,8 @@ export class StreetDrive {
     const x = this.dist(t);
     const dt = 1 / 120;
     const v = (this.dist(t + dt) - this.dist(t - dt)) / (2 * dt); // px per second
-    const acc = (this.dist(t + dt) - 2 * x + this.dist(t - dt)) / (dt * dt);
+    // Eased back to the pace the poses are tuned for, so a fast launch doesn't tip the token over.
+    const acc = (this.dist(t + dt) - 2 * x + this.dist(t - dt)) / (dt * dt) / TRAVEL ** 2;
     const course = heading(x);
     const turning = (heading(x + 24) - heading(x - 24)) / 48; // radians per px
 

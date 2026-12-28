@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Creditor, Fx } from '../engine/engine';
 import { money } from './common';
 import { play } from './sound';
+import { paceAll, paced } from './speed';
 
 interface Coin {
   id: number;
@@ -70,13 +71,16 @@ export function FxLayer({ fx, stamp }: { fx: Fx[]; stamp: number }) {
     if (sound) play(sound);
     if (newCoins.length) {
       setCoins((c) => [...c, ...newCoins]);
-      setTimeout(() => setCoins((c) => c.filter((x) => !newCoins.includes(x))), 1400);
+      setTimeout(() => setCoins((c) => c.filter((x) => !newCoins.includes(x))), paced(1400));
     }
     if (newFloats.length) {
       setFloats((c) => [...c, ...newFloats]);
-      setTimeout(() => setFloats((c) => c.filter((x) => !newFloats.includes(x))), 1600);
+      setTimeout(() => setFloats((c) => c.filter((x) => !newFloats.includes(x))), paced(1600));
     }
   }, [fx, stamp]);
+
+  const layer = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => layer.current?.querySelectorAll('.coin, .float').forEach((el) => paceAll(el)), [coins, floats]);
 
   useEffect(() => {
     if (!banner) return;
@@ -85,7 +89,7 @@ export function FxLayer({ fx, stamp }: { fx: Fx[]; stamp: number }) {
   }, [banner]);
 
   return (
-    <div className="fx-layer" aria-hidden>
+    <div className="fx-layer" aria-hidden ref={layer}>
       {coins.map((c) => (
         <span
           key={c.id}
