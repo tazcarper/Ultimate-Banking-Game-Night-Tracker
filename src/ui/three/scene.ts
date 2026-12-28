@@ -124,7 +124,7 @@ const D2R = Math.PI / 180;
 /** Darkness of shadows on the board. */
 const SHADE = 0.42;
 /** Time for the tags and the turn panel to fade before a drive, in ms. */
-const DRIVE_WAIT = 180;
+const DRIVE_WAIT = 120;
 const baseRatio = () => Math.min(2, window.devicePixelRatio || 1);
 /** Jet's landing circle, and how long a car or boat takes to cross the board to Jail. */
 const CIRCLE = 1500;
