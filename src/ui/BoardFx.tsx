@@ -222,6 +222,8 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         const middle = board.querySelector<HTMLElement>('.board-center');
         if (resized && land && middle) {
           sc.paintLand(land, middle.offsetWidth);
+          const life = stage.querySelector<HTMLCanvasElement>('.board-life');
+          if (life) sc.enliven(life, middle.offsetWidth);
           stage.classList.add('landscaped');
         }
         sc.setHoods(lots(board));

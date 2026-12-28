@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { hoodModel, material, parkModel } from './hoods';
 import { FAR_FOG, SKY, LAP, Scenery, StreetDrive, at as roadAt, cornerModel, driveMs, routeTo, type Home, type TokenKind } from './drive';
 import { landModel } from './land';
+import { LifeLayer } from './life';
 import { houseModel, jailModel, puffTexture, tokenModel } from './models';
 
 /**
@@ -224,6 +225,8 @@ export class BoardScene {
   private builds: Build[] = [];
   private hoods = new Map<number, THREE.Mesh>();
   private landscape: THREE.Mesh | null = null;
+  /** People, boats and clouds in the landscape. */
+  private alive: LifeLayer | null = null;
   private corners: THREE.Mesh[] = [];
   private hoodHome = new Map<number, { x: number; z: number; sx: number; sy: number; sz: number }>();
   private sliding = false;
@@ -291,7 +294,9 @@ export class BoardScene {
     cancelAnimationFrame(this.raf);
     for (const m of this.hoods.values()) m.geometry.dispose();
     for (const m of this.corners) m.geometry.dispose();
+    this.alive?.dispose();
     this.landscape?.geometry.dispose();
+    this.landscape?.userData.terrain.dispose();
     this.scenery?.dispose();
     this.renderer.dispose();
   }
@@ -357,6 +362,21 @@ export class BoardScene {
     this.scene.remove(this.landscape);
     away.forEach((o) => (o.visible = true));
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Bring the landscape to life, on another canvas just above its picture. */
+  enliven(canvas: HTMLCanvasElement, inner: number) {
+    if (!this.landscape || !this.view) return;
+    try {
+      this.alive ??= new LifeLayer(canvas, this.landscape.userData.terrain, this.landscape.geometry);
+    } catch {
+      return; // no second WebGL context: the landscape simply holds still
+    }
+    this.alive.resize(this.w + this.view.pad * 2, this.h + this.view.pad * 2, baseRatio(), inner / 2);
+  }
+  /** Play one of life's moments now, for screenshots and test clips. */
+  moment(name: string) {
+    this.alive?.life.play(name);
   }
 
   /** Put every neighborhood on its lot. Models are built once and moved when the board resizes. */
@@ -994,6 +1014,7 @@ export class BoardScene {
     this.stepParticles(dt);
     this.stepSkids(dt);
     this.stepDrive(dt, raw);
+    this.alive?.step(dt, this.camera, this.landscape?.parent ? this.landscape : null, this.drive?.run.near ?? 0, raw);
     this.renderer.render(this.scene, this.camera);
   }
 

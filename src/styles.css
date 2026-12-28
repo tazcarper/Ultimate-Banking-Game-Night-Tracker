@@ -2491,6 +2491,15 @@ h3 {
 .board-stage:has(> .picking) .board-land {
   filter: brightness(0.5) saturate(0.7);
 }
+/* Redrawn all the time, so it fades instead: a filter would cost too much. */
+.board-land.board-life {
+  transition: opacity 0.35s;
+  pointer-events: none;
+}
+.board-stage:has(> .picking) .board-land.board-life {
+  filter: none;
+  opacity: 0.35;
+}
 /* In 3D the DOM tokens only hold each token's place; the 3D layer draws them. */
 .board.three .tok {
   visibility: hidden;

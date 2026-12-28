@@ -55,7 +55,7 @@ const WATER: [number, number, number, number][] = [
   [-0.56, 0.58, 0.3, 0.22],
   [-0.2, 0.68, 0.26, 0.13],
 ];
-const LEVEL = 0.012;
+export const LEVEL = 0.012;
 const SNOW = 0.17;
 
 const hash = (x: number, z: number) => {
@@ -237,7 +237,6 @@ function scenery(): THREE.BufferGeometry {
       const mid = last.clone().add(p).multiplyScalar(0.5);
       const wire = k.add(new THREE.CylinderGeometry(0.0016, 0.0016, last.distanceTo(p), 5), '#30343c', mid.x, mid.y, mid.z);
       wire.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p.clone().sub(last).normalize());
-      k.box(0.018, 0.012, 0.008, '#d8372f', mid.x, mid.y - 0.018, mid.z);
     }
     last = p;
   }
@@ -256,13 +255,7 @@ function scenery(): THREE.BufferGeometry {
     for (let i = 0; i < 4; i++) k.gable(0.036, 0.022, 0.07, '#5d534c', 0.443 + i * 0.038, y + 0.05, 0.66, true);
     for (const x of [0.6, 0.63]) k.cyl(0.011, 0.14, '#9a6a52', x, y, 0.64, 0.008);
   });
-  // On the water: sailboats, a jetty, and a lighthouse on the point.
-  for (const [x, z, c] of [[-0.5, 0.55, '#8fd3f4'], [-0.66, 0.5, '#d63fa0'], [-0.24, 0.64, '#ffffff'], [0.2, 0.12, '#f39a1f'], [-0.22, 0.02, '#e03131']] as const) {
-    k.box(0.045, 0.01, 0.018, '#8a5a34', x, LEVEL, z);
-    k.box(0.003, 0.06, 0.003, '#f3efe4', x, LEVEL, z);
-    const sail = new THREE.Shape([new THREE.Vector2(0.004, 0.012), new THREE.Vector2(0.03, 0.012), new THREE.Vector2(0.004, 0.058)]);
-    k.add(new THREE.ExtrudeGeometry(sail, { depth: 0.002, bevelEnabled: false }), c, x, LEVEL, z);
-  }
+  // A lighthouse on the point. The boats and the lift's cabins move, so they are in life.ts.
   on(-0.08, 0.84, (y) => {
     for (let i = 0; i < 4; i++) k.cyl(0.02 - i * 0.002, 0.03, i % 2 ? '#8fd3f4' : '#ffffff', -0.08, y + i * 0.03, 0.84);
     k.cone(0.02, 0.02, '#46515c', -0.08, y + 0.12, 0.84);
@@ -278,9 +271,11 @@ function scenery(): THREE.BufferGeometry {
   return k.merge();
 }
 
-/** The whole landscape as one mesh, 2 units across. */
+/** The whole landscape as one mesh, 2 units across. `userData.terrain` is the ground without its trees. */
 export function landModel(): THREE.Mesh {
-  const mesh = new THREE.Mesh(mergeGeometries([terrain(), scenery()]), material);
+  const ground = terrain();
+  const mesh = new THREE.Mesh(mergeGeometries([ground, scenery()]), material);
   mesh.castShadow = mesh.receiveShadow = true;
+  mesh.userData.terrain = ground;
   return mesh;
 }
