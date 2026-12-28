@@ -2529,7 +2529,7 @@ h3 {
 [data-intro] .game {
   pointer-events: none;
 }
-[data-intro] :is(.cell, .player, .board-center) {
+[data-intro] :is(.player, .board-center) {
   transition: none;
   animation: none;
 }
@@ -2537,40 +2537,7 @@ h3 {
   will-change: transform;
 }
 [data-intro] .board {
-  transform-style: preserve-3d;
   pointer-events: none;
-}
-[data-intro] :is(.cell, .intro-half) {
-  backface-visibility: hidden;
-}
-.intro-half {
-  position: absolute;
-  inset: 0 0 50%;
-  overflow: hidden;
-  transform-origin: 50% 100%;
-}
-.intro-half.near {
-  inset: 50% 0 0;
-}
-.intro-half::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 -100%;
-  border-radius: 17px;
-  border: 1px solid var(--line);
-  background: linear-gradient(145deg, #142342, #0d1830);
-}
-.intro-half.near {
-  transform: translateZ(-1px);
-}
-.board:has(> .intro-half) {
-  border-color: transparent;
-}
-.intro-half.near::before {
-  inset: -100% 0 0;
-}
-.board:has(> .intro-half)::before {
-  display: none;
 }
 
 /* ---------- Animation Lab ---------- */

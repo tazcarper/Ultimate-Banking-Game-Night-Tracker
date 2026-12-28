@@ -31,7 +31,7 @@ export function Setup({ id, name, onStart, onBack }: { id: string; name: string;
   };
 
   const start = (order: PlayerSetup[]) => {
-    armIntro('flyover');
+    armIntro();
     onStart(order);
   };
   if (players) return <TurnOrder players={players} onStart={start} onBack={() => setPlayers(null)} />;

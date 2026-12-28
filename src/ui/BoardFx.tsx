@@ -253,7 +253,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         for (const type of ['pointerdown', 'keydown']) window.removeEventListener(type, hurry, true);
         prepare();
       };
-      if (intro && sc.startIntro(intro, board.parentElement!, board, play, done)) {
+      if (intro && sc.startIntro(board.parentElement!, board, play, done)) {
         introPlaying(true);
         for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, hurry, true);
       } else {

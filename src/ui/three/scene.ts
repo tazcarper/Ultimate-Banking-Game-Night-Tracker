@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { hoodModel, material, parkModel } from './hoods';
 import { FAR_FOG, SKY, LAP, Scenery, StreetDrive, at as roadAt, cornerModel, driveMs, routeTo, type Home, type TokenKind } from './drive';
-import type { IntroKind } from '../intro';
 import type { Sfx } from '../sound';
 import { PACE, TRAVEL } from '../speed';
 import { landModel } from './land';
@@ -548,23 +547,16 @@ export class BoardScene {
 
   // ---------------------------------------------------------------- entrance
   /** Bring the board and the scoreboard on, at the start of a new game. */
-  startIntro(kind: IntroKind, stage: HTMLElement, board: HTMLElement, sound: (s: Sfx) => void, onDone: () => void): boolean {
+  startIntro(stage: HTMLElement, board: HTMLElement, sound: (s: Sfx) => void, onDone: () => void): boolean {
     const { view, landscape } = this;
     if (!view || !landscape) return false;
-    this.renderer.localClippingEnabled = true;
     const show = new Intro(
-      kind,
       {
         renderer: this.renderer,
         scene: this.scene,
         camera: this.camera,
-        ground: this.ground,
-        hoods: this.hoods,
-        corners: this.corners,
         land: landscape,
         tokens: () => [...this.toks.values()].filter((t) => t.info.visible).map((t) => ({ root: t.root, lift: t.lift, ring: t.ring, size: t.info.size, land: () => this.thump(t) })),
-        puff: (x, y, z, opts) => this.puff(x, y, z, opts),
-        life: this.alive?.life.root,
         sound,
         w: this.w,
         eye: view.eye,
@@ -586,7 +578,7 @@ export class BoardScene {
     if (!i) return;
     this.intro = null;
     i.show.finish();
-    this.renderer.localClippingEnabled = false;
+    this.setRatio(baseRatio());
     if (this.view) {
       this.viewKey = '';
       this.resize(this.w, this.h, this.view);

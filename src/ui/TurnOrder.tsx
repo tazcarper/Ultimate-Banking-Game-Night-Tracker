@@ -27,6 +27,8 @@ export function TurnOrder({ players, onStart, onBack }: Props) {
   const raf = useRef(0);
   const land = useRef(() => {});
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  // Fetch the 3D board now, so its entrance starts without a wait.
+  useEffect(() => void import('./three/scene').catch(() => {}), []);
 
   const step = 360 / n;
   const pos = (i: number) => {
