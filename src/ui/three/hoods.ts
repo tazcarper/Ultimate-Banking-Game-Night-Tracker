@@ -422,113 +422,145 @@ const yellow: Builder = (k, step) => {
   k.hedge(0.4, -0.42, 0.4);
 };
 
-/** Green: West Coast glass villas on a wooded hillside, with pools and planted roofs. */
+/** Green: modern luxury homes. White volumes, warm timber, walls of glass, pools and big garages. */
 const green: Builder = (k, step) => {
   const c = k.accent;
-  const slab = (w: number, x: number, y: number, z: number, d = 0.42) => {
-    k.box(w, 0.035, d + 0.08, '#fbfaf5', x, y, z);
-    k.add(new THREE.BoxGeometry(w - 0.12, 0.17, d - 0.04), '#ffdf9e', x, y + 0.12, z, 0.35);
-    const n = Math.round(w / 0.16);
-    for (let i = 0; i <= n; i++) k.box(0.018, 0.17, 0.02, '#38423f', x - (w - 0.13) / 2 + (i / n) * (w - 0.13), y + 0.035, z + d / 2 - 0.015);
-    k.box(w, 0.045, d + 0.08, '#fbfaf5', x, y + 0.205, z);
-    k.box(w * 0.55, 0.03, d * 0.6, c, x + w * 0.12, y + 0.25, z); // planted roof
+  const white = '#fbfaf5';
+  const timber = '#a8703f';
+  const frame = '#2f3a38';
+  /** A room with a glass front between two solid ends, under a thin overhanging roof. */
+  const room = (w: number, h: number, d: number, x: number, y: number, z: number, wall = white) => {
+    k.walls(w, h, d, wall, x, y, z, 1, frame);
+    k.add(new THREE.BoxGeometry(w * 0.8, h * 0.8, 0.02), '#ffe0a3', x, y + h * 0.5, z + d / 2 + 0.004, 0.35);
+    const n = Math.max(2, Math.round(w / 0.16));
+    for (let i = 0; i <= n; i++) k.box(0.014, h * 0.8, 0.02, frame, x + (i / n - 0.5) * w * 0.8, y + h * 0.1, z + d / 2 + 0.012);
+    k.box(w + 0.1, 0.035, d + 0.12, white, x, y + h, z + 0.03);
+    k.box(w + 0.1, 0.02, 0.02, c, x, y + h + 0.008, z + d / 2 + 0.095); // roof edge in the set color
   };
-  k.box(0.22, 0.27, 0.34, '#9a6a42', -0.42, 0, 0);
-  slab(1.0, 0.0, 0, -0.14);
-  slab(0.86, 0.26, 0.25, -0.1);
-  if (step > 0) {
-    k.box(0.16, 0.74 + step * 0.04, 0.2, '#b9b2a4', -0.2, 0, -0.2); // stone chimney
-    slab(0.5, -0.52, 0.25, -0.2, 0.34);
+  const garage = (x: number, z: number, doors: number) => {
+    const w = doors * 0.19 + 0.05;
+    k.box(w, 0.23, 0.34, timber, x, 0, z);
+    k.box(w + 0.06, 0.03, 0.42, white, x, 0.23, z);
+    for (let i = 0; i < doors; i++) {
+      const gx = x + (i - (doors - 1) / 2) * 0.19;
+      k.box(0.16, 0.16, 0.02, c, gx, 0, z + 0.175);
+      for (const y of [0.05, 0.1]) k.box(0.16, 0.008, 0.02, white, gx, y, z + 0.18);
+    }
+  };
+  const lounger = (x: number, z: number) => k.box(0.05, 0.03, 0.11, c, x, 0.01, z);
+  if (step === 0) {
+    // Single-slope roof over a tall living room.
+    room(0.62, 0.3, 0.42, 0.24, 0, -0.14);
+    const roof = k.box(0.78, 0.04, 0.56, '#4a524f', 0.24, 0.42, -0.12);
+    roof.rotation.z = 0.16;
+    k.box(0.6, 0.1, 0.36, timber, 0.26, 0.33, -0.14);
+    k.box(0.16, 0.52, 0.3, '#b9b2a4', -0.12, 0, -0.12); // stone chimney wall
+    garage(-0.46, -0.08, 2);
+    k.door(-0.12, 0.035, 0.1, 0.19, 0, frame);
+    k.pool(0.4, 0.13, 0.34, 0.3);
+  } else if (step === 1) {
+    // Upper floor turned across the lower one, hanging over the terrace.
+    room(0.9, 0.25, 0.38, 0.06, 0, -0.18);
+    room(0.46, 0.25, 0.62, 0.32, 0.285, -0.08, timber);
+    for (const x of [0.13, 0.51]) k.box(0.02, 0.285, 0.02, frame, x, 0, 0.2);
+    k.box(0.36, 0.025, 0.3, c, -0.16, 0.29, -0.18); // roof garden
+    k.ball(0.05, '#4f8a45', -0.26, 0.35, -0.2);
+    k.ball(0.04, '#6d9a4c', -0.1, 0.34, -0.14);
+    garage(-0.58, -0.1, 2);
+    k.door(-0.28, 0.02, 0.1, 0.18, 0, frame);
+    k.pool(0.52, 0.13, 0.26, 0.31);
+    lounger(-0.1, 0.3);
+    lounger(-0.18, 0.3);
+  } else {
+    // Three staggered floors, a rooftop terrace and a pool that spans the front.
+    room(1.1, 0.25, 0.4, 0.02, 0, -0.18);
+    room(0.72, 0.25, 0.46, 0.26, 0.285, -0.12);
+    room(0.44, 0.23, 0.36, 0.12, 0.57, -0.18, timber);
+    k.box(0.13, 0.94, 0.24, '#b9b2a4', -0.16, 0, -0.2);
+    k.box(0.32, 0.025, 0.3, c, -0.38, 0.29, -0.18);
+    k.ball(0.055, '#4f8a45', -0.46, 0.35, -0.2);
+    k.ball(0.045, '#6d9a4c', -0.32, 0.345, -0.12);
+    k.add(new THREE.BoxGeometry(0.22, 0.06, 0.01), '#bfe9ff', 0.5, 0.63, 0.1, 0.2); // glass balustrade
+    k.cyl(0.006, 0.14, white, 0.5, 0.605, -0.06);
+    k.cone(0.09, 0.045, c, 0.5, 0.73, -0.06);
+    garage(-0.7, -0.08, 2);
+    k.door(-0.32, 0.03, 0.11, 0.18, 0, frame);
+    k.pool(0.78, 0.14, 0.28, 0.32);
+    for (const x of [-0.2, -0.28, -0.36]) lounger(x, 0.32);
   }
-  if (step === 2) {
-    slab(0.62, 0.22, 0.5, -0.14, 0.34);
-    k.flag(0.45, 0.78, -0.14, 0.13);
-  }
-  k.door(-0.42, 0.175, 0.11, 0.19);
-  k.pool(0.42 + step * 0.1, 0.16, 0.42, 0.29);
-  for (const x of step ? [0.0, 0.84] : [0.05]) {
-    k.cyl(0.008, 0.15, '#ffffff', x, 0, 0.3);
-    k.cone(0.09, 0.055, c, x, 0.13, 0.3);
-  }
-  k.pine(-0.76, -0.25, 0.72);
-  k.pine(-0.74, 0.2, 0.42);
-  k.pine(0.86, -0.2, 0.8);
-  k.pine(0.92, 0.12, 0.5);
+  k.hedge(0.24, -0.62, 0.36);
+  k.pine(0.88, -0.24, 0.5);
+  k.pine(-0.86, -0.34, 0.56);
 };
 
-/** Dark blue: a stately English palace, then a full castle with moat, towers and banners. */
+/** Dark blue: downtown luxury towers in blue glass, with gold crowns and glowing lobbies. */
 const darkBlue: Builder = (k, step) => {
   const c = k.accent;
-  const stone = '#efe6d2';
   const gold = '#f2c14e';
-  if (step === 0) {
-    k.walls(1.5, 0.4, 0.36, stone, 0, 0, -0.2, 2);
-    k.box(1.54, 0.03, 0.4, '#ffffff', 0, 0.4, -0.2);
-    k.hip(1.5, 0.15, 0.38, '#6b7488', 0, 0.43, -0.2, 0.8);
-    k.wins(8, 2, 0, 0.06, -0.015, 0.165, 0.18, 0.06, 0.1, '#ffffff');
-    for (const s of [-1, 1]) {
-      k.walls(0.34, 0.46, 0.46, '#f7efdd', s * 0.74, 0, -0.14, 2);
-      k.hip(0.38, 0.24, 0.5, '#6b7488', s * 0.74, 0.46, -0.14, 0.35);
-      k.box(0.16, 0.02, 0.18, gold, s * 0.74, 0.7, -0.14);
-      k.wins(2, 2, s * 0.74, 0.07, 0.095, 0.14, 0.19, 0.06, 0.11, c);
-      k.box(0.05, 0.22, 0.05, '#d9ceb6', s * 0.4, 0.45, -0.24);
-    }
-    // Columned entrance under a dome.
-    k.box(0.44, 0.44, 0.14, '#f7efdd', 0, 0, 0.0);
-    for (let i = 0; i < 4; i++) k.cyl(0.024, 0.36, '#ffffff', -0.165 + i * 0.11, 0.03, 0.12);
-    k.box(0.44, 0.04, 0.16, '#ffffff', 0, 0.39, 0.08);
-    k.gable(0.46, 0.12, 0.16, c, 0, 0.43, 0.08, true);
-    k.door(0, 0.075, 0.09, 0.2, 0.03);
-    k.box(0.46, 0.03, 0.2, '#ffffff', 0, 0, 0.13);
-    k.cyl(0.15, 0.12, '#f7efdd', 0, 0.54, -0.2);
-    k.add(new THREE.SphereGeometry(0.155, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), c, 0, 0.66, -0.2);
-    k.flag(0, 0.8, -0.2, 0.12);
-    k.cyl(0.11, 0.04, stone, 0, 0, 0.36);
-    k.add(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 20), '#4cc6e0', 0, 0.045, 0.36, 0.3);
-    for (const s of [-1, 1]) {
-      k.hedge(0.6, s * 0.55, 0.32);
-      for (const x of [0.32, 0.58, 0.84]) k.cone(0.05, 0.2, '#2f6b3d', s * x, 0, 0.24);
-      k.tree(s * 1.0, 0.1, 0.34);
-    }
-  } else {
-    // An old border fortress: round battlemented towers, a square keep, and banners.
-    const tower = (x: number, z: number, r: number, h: number) => {
-      k.cyl(r * 1.12, 0.06, '#cfc3a8', x, 0, z);
-      k.cyl(r, h, stone, x, 0, z);
-      k.cyl(r * 1.15, 0.05, c, x, h - 0.05, z);
-      k.cyl(r * 1.15, 0.03, '#e2d7bf', x, h, z);
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        k.box(0.05, 0.05, 0.05, stone, x + Math.cos(a) * r, h + 0.03, z + Math.sin(a) * r).rotation.y = -a;
+  const pale = '#eef2f8';
+  const pane = '#6fa8ea';
+  /** One tier of a tower: glass on all four sides, floor bands and upright fins. */
+  const tier = (w: number, h: number, d: number, x: number, y: number, z: number, glass: string, fin = pale) => {
+    k.box(w, h, d, glass, x, y, z);
+    const floors = Math.max(2, Math.round(h / 0.1));
+    for (let f = 1; f < floors; f++) k.box(w + 0.012, 0.012, d + 0.012, pale, x, y + (f / floors) * h, z);
+    const n = Math.max(2, Math.round(w / 0.1));
+    for (let i = 0; i <= n; i++) for (const s of [-1, 1]) k.box(0.016, h, 0.016, fin, x + (i / n - 0.5) * w, y, z + (s * d) / 2);
+    const m = Math.max(2, Math.round(d / 0.1));
+    for (let i = 1; i < m; i++) for (const s of [-1, 1]) k.box(0.016, h, 0.016, fin, x + (s * w) / 2, y, z + (i / m - 0.5) * d);
+    // A few lit apartments on the front and the back.
+    for (let f = 0; f < floors; f++)
+      for (const s of [-1, 1]) {
+        const i = (f * 2 + (s > 0 ? 1 : 0)) % n;
+        k.add(new THREE.BoxGeometry((w / n) * 0.72, (h / floors) * 0.6, 0.012), '#ffe2a0', x + ((i + 0.5) / n - 0.5) * w, y + ((f + 0.5) / floors) * h, z + s * (d / 2 + 0.002), 0.4);
       }
-      k.win(x, h - 0.2, z + r - 0.005, 0.03, 0.1, c);
-    };
-    k.add(new THREE.BoxGeometry(2.2, 0.02, 0.2), '#3aa9d8', 0, 0.005, 0.42, 0.25); // moat
-    k.box(1.7, 0.26, 0.12, '#d5c9ae', 0, 0, 0.12);
-    k.merlons(1.7, 0, 0.26, 0.16, '#e2d7bf', 15);
-    // Keep, with a stepped top and an off-center watchtower.
-    k.walls(0.86, 0.5, 0.36, stone, 0, 0, -0.22, 2);
-    k.box(0.92, 0.04, 0.42, c, 0, 0.5, -0.22);
-    for (const z of [-0.41, -0.03]) k.merlons(0.92, 0, 0.54, z, '#fff8e8', 8);
-    k.wins(4, 1, 0, 0.34, -0.035, 0.19, 0, 0.06, 0.11, c);
-    k.walls(0.34, 0.8, 0.28, '#f7efdd', -0.2, 0, -0.26, 4);
-    k.box(0.4, 0.035, 0.34, c, -0.2, 0.8, -0.26);
-    for (const z of [-0.41, -0.11]) k.merlons(0.4, -0.2, 0.835, z, '#fff8e8', 4);
-    k.flag(-0.2, 0.84, -0.26, 0.22);
-    tower(0.46, -0.16, 0.12, 0.66);
-    k.flag(0.46, 0.7, -0.16, 0.16);
-    tower(-0.88, 0.08, 0.15, 0.44);
-    tower(0.88, 0.08, 0.15, 0.44);
+    // Gold parapet around a blue roof, so the tower still reads as blue from above.
+    k.box(w + 0.05, 0.03, d + 0.05, gold, x, y + h, z);
+    k.box(w - 0.01, 0.03, d - 0.01, glass === c ? pane : c, x, y + h + 0.004, z);
+  };
+  const lobby = (w: number, d: number, x: number, z: number) => {
+    k.box(w, 0.17, d, pale, x, 0, z);
+    for (const s of [-1, 1]) k.add(new THREE.BoxGeometry(w * 0.86, 0.11, 0.02), '#ffe2a0', x, 0.075, z + (s * d) / 2, 0.5);
+    k.box(w + 0.05, 0.03, d + 0.05, c, x, 0.17, z);
+  };
+  const awnings = (x: number, z: number) => {
+    k.box(0.26, 0.025, 0.14, c, x, 0.13, z + 0.06);
+    k.box(0.26, 0.012, 0.145, gold, x, 0.155, z + 0.06);
+    k.box(0.1, 0.12, 0.02, c, x, 0, z + 0.012);
+    k.box(0.12, 0.008, 0.2, c, x, 0, z + 0.12); // carpet
+  };
+  if (step === 0) {
+    // Twin apartment towers of different heights, joined by a sky bridge.
+    lobby(1.12, 0.46, 0, -0.08);
+    tier(0.36, 0.95, 0.34, -0.3, 0.2, -0.1, pane);
+    tier(0.36, 1.25, 0.34, 0.3, 0.2, -0.1, c);
+    k.box(0.3, 0.08, 0.16, pale, 0, 0.78, -0.1);
+    k.add(new THREE.BoxGeometry(0.3, 0.045, 0.17), '#ffe2a0', 0, 0.82, -0.1, 0.4);
+    k.add(new THREE.BoxGeometry(0.24, 0.02, 0.2), '#37c3e6', -0.3, 1.2, -0.1, 0.35); // rooftop pool
+    k.box(0.24, 0.1, 0.22, pale, 0.3, 1.48, -0.1);
+    k.flag(0.3, 1.58, -0.1, 0.16);
+    awnings(0, 0.15);
+  } else {
+    // The tallest building on the board: three setbacks, a sky garden and a gold spire.
+    lobby(1.2, 0.56, 0, -0.06);
     for (const s of [-1, 1]) {
-      tower(s * 0.17, 0.18, 0.085, 0.38);
-      k.box(0.13, 0.2, 0.02, c, s * 0.5, 0.05, 0.19); // banner
-      k.box(0.13, 0.02, 0.025, gold, s * 0.5, 0.24, 0.19);
-      k.box(0.04, 0.09, 0.025, gold, s * 0.5, 0.11, 0.192);
-      k.tree(s * 1.04, -0.12, 0.34);
+      tier(0.24, 0.5, 0.36, s * 0.46, 0.2, -0.08, pane);
+      k.box(0.2, 0.02, 0.3, '#4f9a58', s * 0.46, 0.73, -0.08);
+      k.ball(0.05, '#3f8a4c', s * 0.46, 0.78, -0.02);
+      k.ball(0.04, '#6d9a4c', s * 0.44, 0.77, -0.16);
     }
-    k.box(0.22, 0.3, 0.1, '#f7efdd', 0, 0, 0.18);
-    k.door(0, 0.235, 0.13, 0.2, 0, gold);
-    k.box(0.16, 0.025, 0.26, '#8a5a34', 0, 0.02, 0.4); // drawbridge
+    tier(0.56, 0.85, 0.46, 0, 0.2, -0.08, c);
+    tier(0.42, 0.55, 0.34, 0, 1.08, -0.08, pane);
+    tier(0.28, 0.32, 0.22, 0, 1.66, -0.08, c);
+    k.hip(0.28, 0.14, 0.22, gold, 0, 2.01, -0.08, 0.3);
+    k.cyl(0.016, 0.34, gold, 0, 2.13, -0.08, 0.004);
+    awnings(0, 0.22);
+    for (const s of [-1, 1]) k.flag(s * 0.3, 0.2, 0.18, 0.13);
+  }
+  for (const s of [-1, 1]) {
+    k.cone(0.055, 0.2, '#2f6b3d', s * 0.36, 0, 0.32);
+    k.cone(0.055, 0.2, '#2f6b3d', s * 0.54, 0, 0.32);
+    k.tree(s * 0.76, 0.08, 0.26);
   }
 };
 
@@ -538,6 +570,8 @@ const BUILDERS: Record<ColorSet, Builder> = { brown, lightBlue, pink, orange, re
 const LOT = { w: 1.9, d: 1 };
 /** Height of the cheapest and the dearest property: the skyline climbs with the price. */
 const HEIGHT = [0.75, 1.45];
+/** The skyscrapers stand above that scale, so they tower over the rest of the board. */
+const TOWERS = 4;
 
 const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
 
@@ -569,7 +603,7 @@ export function hoodModel(deed: number): THREE.Mesh {
   // Halfway between the model's natural height and one set by the price, so nothing looks squashed.
   const rich = (price - 60) / (400 - 60);
   geo.translate(-(b.min.x + b.max.x) / 2, 0, -(b.min.z + b.max.z) / 2);
-  const target = HEIGHT[0] + (HEIGHT[1] - HEIGHT[0]) * rich;
+  const target = HEIGHT[0] + (HEIGHT[1] - HEIGHT[0]) * rich * (color === 'darkBlue' ? TOWERS : 1);
   geo.scale(sx, Math.sqrt(target * h * sx * 1.25) / h, sz);
   return finish(geo);
 }
