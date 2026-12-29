@@ -9,8 +9,8 @@ import { foldGear } from './models';
 
 /**
  * The street-level drive: the camera swoops from the normal view down to the kerb, follows the
- * token side-on along its street, then pulls back out to the board. At each corner the board swings
- * round under a steady camera, so the side being driven always faces the viewer.
+ * token along its street from just behind and slightly above, then pulls back out to the board. At each
+ * corner the board swings round under a steady camera, so the token is always seen from the same angle.
  *
  * Depth comes from real distance, not from sliding pictures. Each layer below stands at its own
  * distance from the camera, so everything passes at its own speed:
@@ -42,7 +42,7 @@ export interface DriveStage {
 const IN = 1.5;
 const OUT = 1.6;
 const PULL_AWAY = 1.1; // the token sets off while the camera is still coming down
-const W = 822;
+export const W = 822;
 const LANE = 27; // the token's distance from the board's edge
 const BEND = 48; // corner radius of the token's route
 const QUARTER = Math.PI / 2;
@@ -56,6 +56,9 @@ export const SKY = '#bfe3f7';
 /** Cruising height of the aircraft, and how long the helicopter takes to come down. */
 const CRUISE = 62;
 const HELI_LAND = 1.8;
+/** The chase camera: how far it has swung round behind the token from square-on, and its lean from straight down. */
+export const SWING = 0.72;
+const LEAN = 1.24;
 const UP = new THREE.Vector3(0, 1, 0);
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 const smoother = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
@@ -85,8 +88,18 @@ export function routeTo(space: number) {
   const cell = (W - 8) / 10.7;
   return start + 4 + cell * (1.35 + i - 0.5) - LANE - BEND;
 }
+/** Where a space begins and ends along the loop. The corners take what is left between the straights. */
+function spanOf(space: number): [number, number] {
+  const half = (W - 8) / 10.7 / 2;
+  if (space % 9) return [routeTo(space) - half, routeTo(space) + half];
+  return [routeTo(space === 0 ? 35 : space - 1) + half - (space === 0 ? LAP : 0), routeTo(space + 1) - half];
+}
+const spaceColor = (space: number) => {
+  const s = BOARD[space];
+  return s.kind === 'property' ? COLOR_HEX[DEED_BY_ID[s.deed].color] : s.kind === 'event' ? '#f5c84c' : s.kind === 'location' ? '#56b4e9' : '#ffffff';
+};
 /** Direction of travel at `d` along the loop: 0 along the bottom, a quarter turn more per side. */
-function heading(d: number) {
+export function heading(d: number) {
   const q = Math.floor(d / SIDE);
   return (q + Math.max(0, (d - q * SIDE - STRAIGHT) / (SIDE - STRAIGHT))) * QUARTER;
 }
@@ -124,6 +137,8 @@ export class Scenery {
   readonly lowClouds = new THREE.Group();
   readonly fades: THREE.MeshStandardMaterial[] = [];
   readonly dust: { m: THREE.Mesh; mat: THREE.MeshStandardMaterial }[] = [];
+  /** The board's spaces, marked out faintly on the street. */
+  private outlines = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false });
   private mats = new Map<string, THREE.MeshStandardMaterial>();
   private parent: THREE.Object3D = this.root;
 
@@ -165,6 +180,33 @@ export class Scenery {
     m.rotation.x = -QUARTER;
     return m;
   }
+  /** A flat strip along the loop. */
+  private strip(d0: number, d1: number, from: number, to: number, y: number) {
+    const n = Math.max(1, Math.ceil((d1 - d0) / 6));
+    const pos: number[] = [];
+    const index: number[] = [];
+    for (let i = 0; i <= n; i++) {
+      const d = (lerp(d0, d1, i / n) + LAP) % LAP;
+      pos.push(...at(d, from, y).toArray(), ...at(d, to, y).toArray());
+      if (i) index.push(2 * i - 2, 2 * i, 2 * i - 1, 2 * i - 1, 2 * i, 2 * i + 1);
+    }
+    return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setIndex(index);
+  }
+  private markSpaces() {
+    const lines: THREE.BufferGeometry[] = [];
+    for (let n = 0; n < BOARD.length; n++) {
+      const [a, b] = spanOf(n);
+      // The line where this space begins, and its two long edges.
+      lines.push(this.strip(a - 0.8, a + 0.8, -22, 44, 0.4), this.strip(a + 0.8, b - 0.8, -22, -20.8, 0.4), this.strip(a + 0.8, b - 0.8, 42.8, 44, 0.4));
+    }
+    this.root.add(new THREE.Mesh(mergeGeometries(lines), this.outlines));
+    lines.forEach((g) => g.dispose());
+  }
+  /** Fade the outlines in with the rest of the street. They stay in the background: just enough to see the spaces go by. */
+  showSpaces(shown: number) {
+    this.outlines.opacity = 0.2 * shown;
+  }
+
   private bushes: Plant[] = [];
   private bush(x: number, z: number, r: number, color: string) {
     const turn = this.parent.rotation.y;
@@ -199,6 +241,8 @@ export class Scenery {
       }
     }
 
+    this.markSpaces();
+
     // 3: each property's front yard, and lamp posts flying its color.
     const cell = (W - 8) / 10.7;
     for (let n = 0; n < BOARD.length; n++) {
@@ -210,9 +254,8 @@ export class Scenery {
         this.roadside(n / 9);
         continue;
       }
-      const space = BOARD[n];
       const x = W / 2 - 4 - cell * 1.35 - cell * (i - 0.5);
-      const color = space.kind === 'property' ? COLOR_HEX[DEED_BY_ID[space.deed].color] : space.kind === 'event' ? '#f5c84c' : '#56b4e9';
+      const color = spaceColor(n);
       this.lamp(x + cell * 0.48, edge - 55, 38, color);
       const z = edge - 62;
       if (i % 3 === 0) {
@@ -626,6 +669,7 @@ export class StreetDrive {
       m.transparent = shown < 1;
       m.visible = shown > 0;
     });
+    scenery.showSpaces(shown);
     scenery.sky.visible = near > 0.6;
     scenery.lowClouds.visible = near > 0.6 && this.flies;
 
@@ -646,9 +690,11 @@ export class StreetDrive {
     const ahead = new THREE.Vector3(-26 * look, 0, 0);
     // A squarer picture takes in more height, so there is still room to see what is coming.
     const roomy = Math.max(1, (1.55 * view.crop) / view.aspect);
-    // Aircraft are seen from slightly above, and the camera rides up and down with them.
-    const height = this.flies ? 24 * roomy + this.altitude(t - 0.1) * 0.94 : 64 * roomy - 31 + this.road(x) * 0.25;
-    const street = { lean: this.flies ? 1.35 : 1.535, dist: 400, frame: ((this.flies ? 146 : 128) * roomy) / view.crop };
+    // Everyone is seen from behind the shoulder and slightly above. The camera rides up and down with the
+    // aircraft, and feels a little of the road under the car.
+    const height = this.flies ? 24 * roomy + this.altitude(t - 0.1) * 0.94 : 20 * roomy + this.road(x) * 0.25;
+    const street = { lean: LEAN, dist: 400, frame: ((this.flies ? 150 : 138) * roomy) / view.crop };
+    const swing = SWING * near;
     const cam = s.camera;
     const tilt = lerp(home.lean, street.lean, near);
     const dist = Math.exp(lerp(Math.log(home.dist / k), Math.log(street.dist), near));
@@ -656,8 +702,8 @@ export class StreetDrive {
     const target = at(x, 0, height)
       .add(outward(ahead))
       .multiplyScalar(1 - (1 - near) ** 1.6);
-    cam.up.copy(outward(new THREE.Vector3(0, 0, -1)));
-    cam.position.copy(target).add(outward(new THREE.Vector3(0, Math.cos(tilt) * dist, Math.sin(tilt) * dist)));
+    cam.up.copy(outward(new THREE.Vector3(0, 0, -1).applyAxisAngle(UP, swing)));
+    cam.position.copy(target).add(outward(new THREE.Vector3(0, Math.cos(tilt) * dist, Math.sin(tilt) * dist).applyAxisAngle(UP, swing)));
     cam.position.multiplyScalar(k);
     cam.fov = (2 * Math.atan(frame / 2 / dist) * 180) / Math.PI;
     cam.aspect = view.aspect;
