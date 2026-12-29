@@ -162,11 +162,11 @@ export function Board({
                 <span className="cell-houses rent-tag" data-houses={i}>
                   <span className="tag-houses">
                     <HouseIcon />
-                    {prop.level}
+                    {fx.level(space.deed)}
                   </span>
                   <span className="tag-rent">
                     <span className="unit">M</span>
-                    {rentFor(state, space.deed)}
+                    {DEED_BY_ID[space.deed].rents[fx.level(space.deed) - 1]}
                   </span>
                 </span>
               )}

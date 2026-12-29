@@ -1,22 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { SET_MEMBERS } from '../data/game';
-import { completed } from './groups';
+import { replay, type Action } from '../engine/engine';
+import { soldOut } from './groups';
 
-const [a, b, c] = SET_MEMBERS.red;
-const owners = (...o: (number | null)[]) => new Map<number, number | null>([a, b, c].map((d, i) => [d, o[i] ?? null]));
+const setup = ['car', 'ship', 'jet'].map((token) => ({ name: token, token: token as 'car', color: 'red' }));
+const after = (...actions: Action[]) => soldOut(replay(setup, actions).fx);
+const buy = (player: number, deed: number): Action => ({ type: 'buy', player, deed });
 
-describe('completed color groups', () => {
-  it('counts a group once one player has all of it', () => {
-    expect(completed(owners(0, 0, null), owners(0, 0, 0))).toEqual(['red']);
+describe('sold out color groups', () => {
+  it('counts a group with different owners, and gives +1', () => {
+    const group = after(buy(0, 12), buy(1, 13), buy(2, 14));
+    expect(group?.color).toBe('red');
+    expect(group?.levels.map((f) => [f.deed, f.from, f.to])).toEqual([12, 13, 14].map((d) => [d, 1, 2]));
   });
-  it('ignores a group that is sold to different players', () => {
-    expect(completed(owners(0, 1, null), owners(0, 1, 0))).toEqual([]);
+  it('counts a group with one owner, and gives +2', () => {
+    expect(after(buy(0, 1), buy(0, 2))?.levels.map((f) => f.to)).toEqual([3, 3]);
   });
-  it('counts a group finished by a swap', () => {
-    expect(completed(owners(0, 0, 1), owners(0, 0, 0))).toEqual(['red']);
+  it('counts a group finished at auction', () => {
+    expect(after(buy(0, 1), { type: 'auctionWin', player: 1, deed: 2, price: 60 })?.color).toBe('brown');
   });
-  it('does not celebrate the same group again, or an empty one', () => {
-    expect(completed(owners(0, 0, 0), owners(0, 0, 0))).toEqual([]);
-    expect(completed(owners(0, 0, 0), owners(null, null, null))).toEqual([]);
+  it('waits for the last property', () => {
+    expect(after(buy(0, 12), buy(1, 13))).toBeNull();
+  });
+  it('ignores what happens after the sale', () => {
+    expect(after(buy(0, 1), buy(1, 2), { type: 'setTurn', player: 1 })).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Creditor, Fx } from '../engine/engine';
 import { money } from './common';
+import { bannerHeld, onAnnounce } from './groups';
 import { play } from './sound';
 import { paceAll, paced } from './speed';
 
@@ -59,7 +60,7 @@ export function FxLayer({ fx, stamp }: { fx: Fx[]; stamp: number }) {
         sound ??= f.to === 'bank' ? 'kaching' : 'coin';
       } else if (f.kind === 'level') {
         sound ??= f.to > f.from ? 'up' : 'down';
-      } else if (f.kind === 'fanfare') {
+      } else if (f.kind === 'fanfare' && !bannerHeld(stamp)) {
         setBanner(f.text);
         sound = 'fanfare';
       } else if (f.kind === 'jail') {
@@ -78,6 +79,16 @@ export function FxLayer({ fx, stamp }: { fx: Fx[]; stamp: number }) {
       setTimeout(() => setFloats((c) => c.filter((x) => !newFloats.includes(x))), paced(1600));
     }
   }, [fx, stamp]);
+
+  // After a block party, with the rent bonus.
+  useEffect(
+    () =>
+      onAnnounce((text) => {
+        setBanner(text);
+        play('fanfare');
+      }),
+    [],
+  );
 
   const layer = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => layer.current?.querySelectorAll('.coin, .float').forEach((el) => paceAll(el)), [coins, floats]);

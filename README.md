@@ -129,7 +129,7 @@ Tap **★ Event card**, then search or scroll for the card you drew. Try typing 
 
 ### 4. Colour sets, auctions and Jail
 
-- 🌈 **Colour-set bonus:** when the last property in a colour set is bought, rent in that set jumps. It goes up **+2** if one player owns the whole set, or **+1** if the set is split between players. This only happens the first time the set is completed.
+- 🌈 **Colour-set bonus:** when the last property in a colour set is bought, rent in that set jumps. It goes up **+2** if one player owns the whole set, or **+1** if the set is split between players. This only happens the first time the set is completed. The neighbours celebrate with a quick block party, and then the new rents go up.
 - 🔨 **Auctions:** tap **Start auction**, then tap your own colour to bid. The highest bidder when the clock hits zero wins and pays automatically. Players in Jail can't bid. You can also enter a result by hand.
 - 🔒 **Jail:** pay M100, or tap **Rolled a double**. While you're in Jail you can't collect rent or bid in auctions, and you have to leave before you can buy, pay rent or land anywhere else.
 
