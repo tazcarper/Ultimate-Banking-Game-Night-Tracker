@@ -8,7 +8,8 @@ import { PACE, TRAVEL } from '../speed';
 import { landInSteps, landModel, type Land } from './land';
 import { Intro, Island } from './intro';
 import { LifeLayer } from './life';
-import { PARTY, Party, type Street } from './party';
+import { PARTY, BlockParty, type Street } from './party';
+import { Fireworks, type Party } from './celebrate';
 import { Signs } from './signs';
 import { foldGear, glowTexture, houseModel, jailModel, puffTexture, tokenModel } from './models';
 
@@ -88,6 +89,8 @@ export interface View {
   pad: number;
   /** Height of the box around the board, in px: what shows during a drive. */
   shown?: number;
+  /** The game is over: evening light, for the celebration behind the scoreboard. */
+  dusk?: boolean;
 }
 
 export interface Pt {
@@ -133,6 +136,8 @@ const SHADE = 0.42;
 /** Time for the tags and the turn panel to fade before a drive, in ms. */
 const DRIVE_WAIT = 120;
 const baseRatio = () => Math.min(2, window.devicePixelRatio || 1);
+/** Most dots to draw for the celebration, whose board is larger than the window. */
+const DUSK_DOTS = 4e6;
 /** Jet's landing circle, and how long a car or boat takes to cross the board to Jail. */
 const CIRCLE = 1500;
 const CAR_ACC = 0.3;
@@ -235,6 +240,7 @@ export class BoardScene {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(50, 1, 1, 5000);
   private sun: THREE.DirectionalLight;
+  private sky = new THREE.HemisphereLight('#fff6e8', '#2a3350', 1.5);
   private ground: THREE.Mesh;
   private toks = new Map<number, Tok>();
   private particles: Particle[] = [];
@@ -259,6 +265,7 @@ export class BoardScene {
   /** Made ahead, and not on a page yet: nothing to draw. */
   private parked = false;
   private intro: { show: Intro; onDone: () => void } | null = null;
+  private party: { show: Fireworks; is: Party } | null = null;
   /** Told about every frame of a drive, and null when it is over. */
   onDrive?: (frame: DriveFrame | null) => void;
   private view: View | null = null;
@@ -297,7 +304,7 @@ export class BoardScene {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene.fog = new THREE.Fog(SKY, FAR_FOG, FAR_FOG * 2);
-    this.scene.add(new THREE.HemisphereLight('#fff6e8', '#2a3350', 1.5));
+    this.scene.add(this.sky);
     this.sun = new THREE.DirectionalLight('#ffffff', 2.4);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -389,9 +396,10 @@ export class BoardScene {
     this.alive?.dispose();
     this.landscape?.userData.dispose();
     this.scenery?.dispose();
-    this.party?.dispose();
+    this.blockParty?.dispose();
     this.glowGeo.dispose();
     this.island?.dispose();
+    this.party?.show.dispose();
     this.signs.dispose();
     this.renderer.dispose();
   }
@@ -412,7 +420,12 @@ export class BoardScene {
     this.h = h;
     const W = w + view.pad * 2;
     const H = h + view.pad * 2;
+    this.setRatio(this.ratio());
     this.renderer.setSize(W, H, false);
+    this.sun.color.set(view.dusk ? '#ffc9a0' : '#ffffff');
+    this.sun.intensity = view.dusk ? 0.6 : 2.4;
+    this.sky.color.set(view.dusk ? '#9fb0ea' : '#fff6e8');
+    this.sky.intensity = view.dusk ? 0.7 : 1.5;
     const dist = view.eye + view.back;
     const cam = this.camera;
     cam.fov = (2 * Math.atan(H / 2 / view.eye)) / D2R;
@@ -473,7 +486,8 @@ export class BoardScene {
     } catch {
       return null; // no second WebGL context: the landscape simply holds still
     }
-    this.alive.resize(this.w + this.view.pad * 2, this.h + this.view.pad * 2, baseRatio(), inner / 2);
+    this.alive.resize(this.w + this.view.pad * 2, this.h + this.view.pad * 2, this.ratio(), inner / 2);
+    this.alive.celebrate(this.view.dusk ? (this.party?.is.color ?? '#f5d90a') : null);
     return this.alive.canvas;
   }
   /** Play one of life's moments now, for screenshots and test clips. */
@@ -568,14 +582,14 @@ export class BoardScene {
     this.parties.push({ color, start: this.now + delay, t: 0 });
   }
   private parties: { color: ColorSet; start: number; t: number }[] = [];
-  private party: Party | null = null;
+  private blockParty: BlockParty | null = null;
   /** 1 while there is a party to look at, and 0 while the board is busy with something else. */
   private partySeen = 0;
   private prepareParty() {
-    if (!this.party) this.scene.add((this.party = new Party()).mesh);
-    return this.party;
+    if (!this.blockParty) this.scene.add((this.blockParty = new BlockParty()).mesh);
+    return this.blockParty;
   }
-  private stepParty(dt: number) {
+  private stepBlockParty(dt: number) {
     const p = this.parties[0];
     if (!p || p.start > this.now) return;
     const party = this.prepareParty();
@@ -620,7 +634,7 @@ export class BoardScene {
     this.moving = [];
     this.parties = [];
     this.partySeen = 0;
-    if (this.party) this.party.mesh.visible = false;
+    if (this.blockParty) this.blockParty.mesh.visible = false;
     this.lived = new Set(owned);
     for (let deed = 1; deed < homes.value.length; deed++) homes.value[deed] = this.lived.has(deed) ? 1 : 0;
   }
@@ -802,6 +816,25 @@ export class BoardScene {
     this.puff(t.root.position.x, 3, t.root.position.z, { n: 8, ring: true, size: t.info.size * 0.25, spread: t.info.size * 2, up: 4, life: 0.5 });
   }
 
+  // ---------------------------------------------------------------- game over
+  /** Start celebrating, or stop with null. The evening light comes with the view: see `resize`. */
+  celebrate(party: Party | null) {
+    this.party?.show.dispose();
+    this.party = party && { show: new Fireworks(party), is: party };
+    if (this.party) this.scene.add(this.party.show.root);
+    if (party) {
+      this.parties = []; // one party at a time
+      if (this.blockParty) this.blockParty.mesh.visible = false;
+    }
+    this.signs.root.visible = !party; // nothing is for sale any more
+  }
+  private stepParty(dt: number) {
+    if (!this.party) return;
+    const { show, is } = this.party;
+    const homes = (is.homes.length ? is.homes : [...this.hoods.keys()]).flatMap((s) => this.hoods.get(s)?.position ?? []);
+    show.step(dt, this.w, this.renderer.getPixelRatio(), this.camera, this.canvas, homes);
+  }
+
   // ---------------------------------------------------------------- street-level drive
   /** Build the drive's scenery ahead of time, so the first drive starts without a hitch. */
   prepareDrive() {
@@ -817,7 +850,7 @@ export class BoardScene {
       this.renderer.compile(this.scene, this.camera);
     }
     root.visible = false;
-    this.party!.mesh.visible = false;
+    this.blockParty!.mesh.visible = false;
   }
 
   /** How long a drive takes, in ms. */
@@ -898,6 +931,11 @@ export class BoardScene {
     for (const m of this.moving) m.at = Math.max(this.now, m.at - ms);
     for (const p of this.parties) if (p.start > this.now) p.start = Math.max(this.now, p.start - ms);
     this.signs.pull(this.now, ms);
+  }
+  private ratio() {
+    const { view } = this;
+    if (!view?.dusk) return baseRatio();
+    return Math.min(baseRatio(), Math.sqrt(DUSK_DOTS / ((this.w + view.pad * 2) * (this.h + view.pad * 2))));
   }
   private setRatio(ratio: number) {
     if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
@@ -1304,12 +1342,13 @@ export class BoardScene {
     this.stepBuilds(dt);
     this.stepJail();
     this.stepHomes(dt);
-    this.stepParty(dt);
+    this.stepBlockParty(dt);
     this.stepJailHouse(dt);
     this.signs.step(dt, this.now, this.drive?.run.near ?? 0);
     this.stepParticles(dt);
     this.stepSkids(dt);
     this.stepDrive(dt, raw);
+    this.stepParty(dt);
     if (this.intro && !this.intro.show.step(dt)) this.stopIntro();
     this.alive?.step(this.paused ? 0 : real, this.camera, this.landscape?.parent ? this.landscape : null, this.drive?.run.near ?? 0, raw);
     this.renderer.render(this.scene, this.camera);
@@ -1719,7 +1758,10 @@ export class BoardScene {
 
     t.root.position.set(t.px.x, 0, t.pz.x);
     t.root.rotation.y = -t.heading.x * D2R;
-    t.lift.position.y = height + hover + bob;
+    // The champion's piece hops for joy: two hops, then a rest.
+    const beat = (this.now / 1000) % 3.2;
+    const joy = this.party?.is.winner === info.id && !trip && beat < 1 ? Math.abs(Math.sin(beat * 2 * Math.PI)) * size * 0.35 : 0;
+    t.lift.position.y = height + hover + bob + joy;
     // Fliers grow as they climb towards the camera, and shrink back as they land.
     // Eased so nothing ever snaps between sizes.
     const grow = airborne ? 1 + (Math.max(0, height + hover) / size) * 0.55 : 1;

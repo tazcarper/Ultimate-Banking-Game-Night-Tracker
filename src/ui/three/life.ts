@@ -6,6 +6,7 @@ import * as models from './life-models';
 import type { Rig } from './life-models';
 import * as motion from './life-motion';
 import { puffTexture } from './models';
+import { Crowd } from './celebrate';
 
 /**
  * Life in the landscape in the middle of the board. Clouds, moored boats, glints on the lake, the ski
@@ -249,6 +250,8 @@ const PYLONS = [0, 1, 2, 3, 4, 5].map((i) => heightAt(0.47 + i * 0.03, -0.09 - i
 const LANES: [number, number, number, number][] = [[-0.66, 0.8, 0.016, -0.1], [0.27, 0.95, 0.012, 0.5], [0.5, 0.7, 0.02, -0.55]];
 /** How far they get in a second at an easy walk, so that feet don't slide. */
 const WALK = 0.058;
+/** Cheering crowds are a little larger than life, to be made out from the scoreboard. */
+const CROWD = 1.35;
 const DEER_WALK = 0.045;
 
 const X = new THREE.Vector3(1, 0, 0);
@@ -286,6 +289,7 @@ export class Life {
   private wait = FIRST;
   /** People and animals are drawn larger on small boards, or they would be a pixel or two. */
   private boost = 1;
+  private crowd: Crowd | null = null;
   private clock: Record<string, number> = {};
 
   constructor() {
@@ -310,6 +314,15 @@ export class Life {
   /** `unit` is the size of one landscape unit on screen, in px. */
   fit(unit: number) {
     this.boost = min(1.7, max(1, 250 / unit));
+    this.crowd?.fit(this.boost * CROWD);
+  }
+  /** Crowds cheer for the champion's color once the game is over, and evening falls on the clouds. */
+  celebrate(color: string | null) {
+    this.crowd?.dispose();
+    this.crowd = color ? new Crowd(color) : null;
+    if (this.crowd) this.root.add(this.crowd.root);
+    this.crowd?.fit(this.boost * CROWD);
+    this.clouds.forEach((c) => c.skin.color.set(color ? '#6f7aa3' : '#ffffff'));
   }
   /** Start a moment now (for reviewing them). */
   play(name: string) {
@@ -331,6 +344,7 @@ export class Life {
   step(dt: number, near = 0) {
     this.time += dt;
     this.stepClouds(dt, near);
+    this.crowd?.step(this.time);
     this.stepBoats();
     this.stepLift();
     if ((this.smoke -= dt) < 0) {
@@ -801,6 +815,7 @@ export class LifeLayer {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private sun = new THREE.DirectionalLight('#ffffff', 2.4);
+  private sky = new THREE.HemisphereLight('#fff6e8', '#2a3350', 1.5);
   private land = new THREE.Group();
   private owed = 0;
   /** Time between pictures, in seconds: small and slow things don't need every frame. */
@@ -826,7 +841,7 @@ export class LifeLayer {
     this.sun.shadow.mapSize.set(1024, 1024);
     this.sun.shadow.radius = 3;
     this.sun.shadow.normalBias = 0.002;
-    this.scene.add(new THREE.HemisphereLight('#fff6e8', '#2a3350', 1.5), this.sun, this.sun.target, this.land, this.life.root);
+    this.scene.add(this.sky, this.sun, this.sun.target, this.land, this.life.root);
   }
 
   /** Match the board's size. `unit` is the px size of a landscape unit. */
@@ -844,6 +859,13 @@ export class LifeLayer {
     sc.far = unit * 4;
     sc.updateProjectionMatrix();
     this.owed = 0;
+  }
+
+  /** The party when the game is over, in the champion's color, or null for an ordinary day. */
+  celebrate(color: string | null) {
+    this.life.celebrate(color);
+    this.sun.intensity = color ? 1 : 2.4;
+    this.sky.intensity = color ? 0.9 : 1.5;
   }
 
   /** Have the graphics card prepare everything, so that the first picture is quick. */

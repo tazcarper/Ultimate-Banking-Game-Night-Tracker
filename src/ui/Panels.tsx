@@ -7,6 +7,7 @@ import { SPEEDS, setAnimationSpeed, useAnimationSpeed } from './speed';
 import { navigate } from './router';
 import type { SyncStatus } from './store';
 import { startNewGame } from './newGame';
+import { USE_3D } from './BoardFx';
 import { TokenSprite } from './TokenSprite';
 
 /** Blocking sheet shown while a player owes more than their cash. */
@@ -242,11 +243,13 @@ export function GameOver({ state, gameName, onUndo }: { state: GameState; gameNa
   const tie = rows.length > 1 && rows[1].total === winner.total && !rows[1].player.bankrupt;
   return (
     <div className="gameover">
-      <div className="confetti" aria-hidden>
-        {Array.from({ length: 40 }, (_, i) => (
-          <i key={i} style={{ ['--i' as string]: i, ['--c' as string]: ['#f5d90a', '#E69F00', '#56B4E9', '#009E73', '#CC79A7'][i % 5] }} />
-        ))}
-      </div>
+      {!USE_3D && (
+        <div className="confetti" aria-hidden>
+          {Array.from({ length: 40 }, (_, i) => (
+            <i key={i} style={{ ['--i' as string]: i, ['--c' as string]: ['#f5d90a', '#E69F00', '#56B4E9', '#009E73', '#CC79A7'][i % 5] }} />
+          ))}
+        </div>
+      )}
       <div className="scorecard">
         <div className="sc-frame">
           <header className="sc-head">

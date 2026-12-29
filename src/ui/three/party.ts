@@ -52,7 +52,7 @@ const chance = (a: number, b: number) => {
   return v - Math.floor(v);
 };
 
-export class Party {
+export class BlockParty {
   readonly mesh: THREE.BatchedMesh;
   private cast: { rig: Rig; parts: THREE.Object3D[]; ids: number[] }[];
   private props: Record<'pole' | 'flag' | 'bulb' | 'paper' | 'balloon' | 'speaker', number>;
