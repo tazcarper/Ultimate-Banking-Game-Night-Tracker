@@ -147,8 +147,8 @@ let seq = 0;
 const TRAIL = [0.3, 0.45, 0.58, 0.68, 0.77, 0.85, 0.92];
 /** Length of the house-drop animation; it hits the ground 28% of the way in. */
 const HOUSE_MS = 1700;
-/** The SOLD sign is mostly out of the way by then, so the lights can be seen coming on. */
-const SIGN_MS = 1000;
+/** A moment for the first house to land, before the building fills with color. */
+const MOVE_IN_MS = 400;
 
 function webglAvailable() {
   try {
@@ -186,9 +186,6 @@ const owned = (state: GameState) => DEEDS.filter((d) => state.props[d.id].owner 
 
 /** Behind bars right now. Just visiting doesn't count, nor does someone who has since moved on. */
 const jailed = (p: GameState['players'][number]) => p.inJail && !p.bankrupt && p.position === JAIL_SPACE;
-
-/** Spaces with a property that nobody owns. */
-const forSale = (state: GameState) => new Set(Object.entries(DEED_SPACE).flatMap(([deed, space]) => (state.props[Number(deed)].owner === null ? [space] : [])));
 
 export function useBoardFx(state: GameState, stamp: number, board: HTMLElement | null, picking = false) {
   const prevPos = useRef(state.players.map((p) => p.position));
@@ -304,7 +301,6 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         cancelIntro();
         prepare();
       }
-      sc.setForSale(forSale(stateRef.current));
       const jailAt = centre(board, JAIL_SPACE);
       if (jailAt) sc.jailMatch(jailAt, Math.min(jailAt.w, jailAt.h), stateRef.current.players.some(jailed));
       const ro = new ResizeObserver(fit);
@@ -369,7 +365,6 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
       scene.current?.stopDrive(); // undone
       release();
       scene.current?.setHomes(owned(state));
-      scene.current?.setForSale(forSale(state));
       const jailAt = board && centre(board, JAIL_SPACE);
       if (jailAt) scene.current?.jailMatch(jailAt, Math.min(jailAt.w, jailAt.h), state.players.some(jailed));
       return;
@@ -411,7 +406,6 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
     }
 
     if (sc && board) {
-      sc.setForSale(forSale(state), moveTime);
       for (const m of drives ? [] : newMoves) {
         const pts = m.path.map((s) => street(board, s)).filter(Boolean) as Point[];
         sc.move(m.player, pts, m.fly);
@@ -439,7 +433,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
       for (const d of newDrops) drop(d);
       for (const { id } of DEEDS) {
         const home = state.props[id].owner !== null;
-        if (home !== (had.get(id) !== null)) sc.moveIn(id, home, moveTime + (home ? SIGN_MS : 0));
+        if (home !== (had.get(id) !== null)) sc.moveIn(id, home, moveTime + (home ? MOVE_IN_MS : 0));
       }
       if (group) {
         const give = () => {

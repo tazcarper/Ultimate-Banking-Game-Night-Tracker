@@ -61,10 +61,10 @@ The map isn't just coloured squares. All 22 properties have their own building, 
 - 👆 **Never in the way.** Balances and buttons stay on screen the whole time, and a tap on the view skips ahead. You can slow every animation to half speed or double it under ⚙.
 
 <div align="center">
-<img src="docs/screenshots/drive.webp" alt="Animation: the camera drops from the board to the street, chases the red car round the corner past For Sale signs and pink hotels, then rises back to the board" width="600">
+<img src="docs/screenshots/drive.webp" alt="Animation: the camera drops from the board to the street, chases the red car round the corner past pink hotels, then rises back to the board, where the hotel just bought fills with color" width="600">
 </div>
 
-A **For Sale** sign stands on every property nobody owns. Buy it, and the sign flips to **SOLD** and pops away.
+A property nobody owns looks like a plain white model. Buy it, and it fills with color and the lights come on.
 
 The buildings show what a property costs to buy, not its rent. Rent and house levels are on the tags beside each property.
 

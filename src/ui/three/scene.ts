@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { hoodModel, material, parkModel } from './hoods';
-import { dressUp, homes, wind } from './surfaces';
+import { dressUp, homes, pale, wind } from './surfaces';
 import { FAR_FOG, SKY, LAP, Scenery, StreetDrive, at as roadAt, cornerModel, driveMs, routeTo, type Home, type TokenKind } from './drive';
 import { BOARD, DEED_SPACE, SET_MEMBERS, type ColorSet } from '../../data/game';
 import type { Sfx } from '../sound';
@@ -10,7 +10,6 @@ import { Intro, Island } from './intro';
 import { LifeLayer } from './life';
 import { PARTY, BlockParty, type Street } from './party';
 import { Fireworks, type Party } from './celebrate';
-import { Signs } from './signs';
 import { foldGear, glowTexture, houseModel, jailModel, puffTexture, tokenModel } from './models';
 
 /**
@@ -250,7 +249,6 @@ export class BoardScene {
   /** People, boats and clouds in the landscape. */
   private alive: LifeLayer | null = null;
   private corners: THREE.Mesh[] = [];
-  private signs = new Signs();
   private hoodHome = new Map<number, { x: number; z: number; sx: number; sy: number; sz: number }>();
   private sliding = false;
   /** Who is home, by deed, and changes still to come: they wait for the piece to get there. */
@@ -322,11 +320,6 @@ export class BoardScene {
     this.scene.add(this.ground);
 
     this.loop = this.loop.bind(this);
-    this.scene.add(this.signs.root);
-    this.signs.onPop = (x, z, size) => {
-      this.onSound?.('pop');
-      this.puff(x, size * 0.3, z, { n: 8, ring: true, size: size * 0.22, spread: size * 1.6, up: 5, life: 0.5, opacity: 0.8 });
-    };
     this.raf = requestAnimationFrame(this.loop);
   }
 
@@ -400,7 +393,6 @@ export class BoardScene {
     this.glowGeo.dispose();
     this.island?.dispose();
     this.party?.show.dispose();
-    this.signs.dispose();
     this.renderer.dispose();
   }
 
@@ -497,7 +489,6 @@ export class BoardScene {
 
   /** Put every neighborhood on its lot. Models are built once and moved when the board resizes. */
   setHoods(lots: Lot[]) {
-    this.signs.resize(this.w);
     for (const l of lots) {
       const m = this.hood(l.space, l.deed);
       m.position.set(this.wx(l.x), 0, this.wz(l.y));
@@ -539,11 +530,6 @@ export class BoardScene {
     });
   }
 
-  /** Put a For Sale sign on these spaces and no others: after `delay` ms, or at once without it. */
-  setForSale(spaces: Set<number>, delay?: number) {
-    this.signs.set(spaces, delay === undefined ? undefined : this.now + delay);
-  }
-
   /** Move the buildings along with their tiles, or put them all back with null. */
   slideHoods(slides: Slide[] | null) {
     if (!slides && !this.sliding) return;
@@ -556,7 +542,6 @@ export class BoardScene {
       m.scale.set(home.sx * scale, home.sy * scale, home.sz * scale);
       m.material = this.fainter(opacity);
       m.castShadow = opacity > 0.6;
-      this.signs.slide(space, dx, dy, opacity < 0.95);
     }
     this.corners.forEach((m) => (m.material = this.fainter(slides ? 0.3 : 1)));
   }
@@ -642,7 +627,7 @@ export class BoardScene {
     this.lived = new Set(owned);
     for (let deed = 1; deed < homes.value.length; deed++) homes.value[deed] = this.lived.has(deed) ? 1 : 0;
   }
-  /** Someone moves into a property, and its lights come on one by one, or everyone moves out. `delay` is in scene time. */
+  /** Someone moves into a property: it fills with color and its lights come on one by one. Or everyone moves out. `delay` is in scene time. */
   moveIn(deed: number, home: boolean, delay: number) {
     this.moving.push({ deed, home, at: this.now + delay });
   }
@@ -668,6 +653,7 @@ export class BoardScene {
       m = dressUp(material.clone());
       m.transparent = true;
       m.opacity = step;
+      m.alphaTest *= step; // or everything below half would be cut away
       this.faint.set(step, m);
     }
     return m;
@@ -791,7 +777,6 @@ export class BoardScene {
       board,
     );
     this.island = null;
-    this.signs.root.visible = false;
     this.intro = { show, onDone };
     return true;
   }
@@ -804,9 +789,6 @@ export class BoardScene {
     if (!i) return;
     this.intro = null;
     i.show.finish();
-    // The signs go up once the board has settled.
-    this.signs.root.visible = true;
-    this.signs.plant(this.now);
     this.setRatio(baseRatio());
     if (this.view) {
       this.viewKey = '';
@@ -830,7 +812,7 @@ export class BoardScene {
       this.parties = []; // one party at a time
       if (this.blockParty) this.blockParty.mesh.visible = false;
     }
-    this.signs.root.visible = !party; // nothing is for sale any more
+    pale.value = party ? 0 : 1; // nothing is for sale any more
   }
   private stepParty(dt: number) {
     if (!this.party) return;
@@ -934,7 +916,6 @@ export class BoardScene {
     for (const b of this.builds) if (b.start > this.now) b.start = Math.max(this.now, b.start - ms);
     for (const m of this.moving) m.at = Math.max(this.now, m.at - ms);
     for (const p of this.parties) if (p.start > this.now) p.start = Math.max(this.now, p.start - ms);
-    this.signs.pull(this.now, ms);
   }
   private ratio() {
     const { view } = this;
@@ -1348,7 +1329,6 @@ export class BoardScene {
     this.stepHomes(dt);
     this.stepBlockParty(dt);
     this.stepJailHouse(dt);
-    this.signs.step(dt, this.now, this.drive?.run.near ?? 0);
     this.stepParticles(dt);
     this.stepSkids(dt);
     this.stepDrive(dt, raw);
