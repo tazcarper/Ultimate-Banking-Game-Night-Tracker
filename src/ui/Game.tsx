@@ -173,162 +173,174 @@ export function Game({
     };
   }, [spaceEndsTurn, dispatch]);
 
-  if (state.over) return <GameOver state={state} gameName={gameName} onUndo={doUndo} />;
+  // The same board stays on the page when the game ends, to celebrate behind the scoreboard.
+  const over = !!state.over;
 
   return (
-    <div className="game">
-      <header className="topbar">
-        <a
-          className="brand"
-          href="/"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate('/');
-          }}
-          title="All games"
-        >
-          <span className="logo-badge small">M</span>
-          <span className="brand-name">{gameName}</span>
-          <SyncDot sync={sync} />
-        </a>
-        {state.onTheRun > 0 && <span className="pill warn">On the Run: {state.onTheRun} level-1 rent{state.onTheRun > 1 ? 's' : ''} left</span>}
-        <div className="topbar-actions">
-          <button className="icon-btn share-btn" onClick={() => setUi({ kind: 'share' })} aria-label="Share this game" title="Share">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
-            </svg>
-          </button>
-          <button className="icon-btn" onClick={doUndo} disabled={actionCount === 0} aria-label="Undo last action" title="Undo">
-            ↶
-          </button>
-          <button className="icon-btn" onClick={() => setUi({ kind: 'history' })} aria-label="History" title="History">
-            ☰
-          </button>
-          <button className="icon-btn" onClick={() => setUi({ kind: 'menu' })} aria-label="Menu" title="Menu">
-            ⚙
-          </button>
-        </div>
-      </header>
+    <div className={`game ${over ? 'over' : ''}`}>
+      {!over && (
+        <header className="topbar">
+          <a
+            className="brand"
+            href="/"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate('/');
+            }}
+            title="All games"
+          >
+            <span className="logo-badge small">M</span>
+            <span className="brand-name">{gameName}</span>
+            <SyncDot sync={sync} />
+          </a>
+          {state.onTheRun > 0 && <span className="pill warn">On the Run: {state.onTheRun} level-1 rent{state.onTheRun > 1 ? 's' : ''} left</span>}
+          <div className="topbar-actions">
+            <button className="icon-btn share-btn" onClick={() => setUi({ kind: 'share' })} aria-label="Share this game" title="Share">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
+              </svg>
+            </button>
+            <button className="icon-btn" onClick={doUndo} disabled={actionCount === 0} aria-label="Undo last action" title="Undo">
+              ↶
+            </button>
+            <button className="icon-btn" onClick={() => setUi({ kind: 'history' })} aria-label="History" title="History">
+              ☰
+            </button>
+            <button className="icon-btn" onClick={() => setUi({ kind: 'menu' })} aria-label="Menu" title="Menu">
+              ⚙
+            </button>
+          </div>
+        </header>
+      )}
 
-      <div className="layout">
-        <Players state={state} onPlayer={(id) => setUi({ kind: 'player', id })} />
+      <div className="layout" inert={over}>
+        {!over && <Players state={state} onPlayer={(id) => setUi({ kind: 'player', id })} />}
 
         <main className="table">
-          <Board state={state} stamp={actionCount} onSpace={onSpace} picking={picking.board} flash={flash}>
-            {picking.panel ?? (
-              <div className="center-card" style={{ ['--pc' as string]: turn.color }}>
-                <div className="center-turn">
-                  <span className="center-token"><TokenSprite token={turn.token} /></span>
-                  <span>
-                    <small>Now playing</small>
-                    <b>{turn.name}</b>
-                  </span>
-                </div>
-                {actionCount > 0 ? (
-                  <div className="center-last" key={actionCount}>
-                    <p>{lastLog.text}</p>
-                    {lastLog.boardHint && (
-                      <div className="center-board-hint">
-                        <small>On the board</small>
-                        {lastLog.boardHint}
+          <Board state={state} stamp={actionCount} onSpace={onSpace} picking={over ? undefined : picking.board} flash={flash}>
+            {over
+              ? null
+              : (picking.panel ?? (
+                  <div className="center-card" style={{ ['--pc' as string]: turn.color }}>
+                    <div className="center-turn">
+                      <span className="center-token"><TokenSprite token={turn.token} /></span>
+                      <span>
+                        <small>Now playing</small>
+                        <b>{turn.name}</b>
+                      </span>
+                    </div>
+                    {actionCount > 0 ? (
+                      <div className="center-last" key={actionCount}>
+                        <p>{lastLog.text}</p>
+                        {lastLog.boardHint && (
+                          <div className="center-board-hint">
+                            <small>On the board</small>
+                            {lastLog.boardHint}
+                          </div>
+                        )}
+                        <button className="btn ghost small" onClick={doUndo}>
+                          ↶ Undo
+                        </button>
                       </div>
+                    ) : (
+                      <p className="center-hint">Tap the space you landed on</p>
                     )}
-                    <button className="btn ghost small" onClick={doUndo}>
-                      ↶ Undo
-                    </button>
                   </div>
-                ) : (
-                  <p className="center-hint">Tap the space you landed on</p>
-                )}
-              </div>
-            )}
+                ))}
           </Board>
 
-          <nav className="dock" inert={!!pick}>
-            <button className="dock-btn" onClick={() => dispatch({ type: 'go', player: turn.id })}>
-              <b>+{GO_SALARY}</b>
-              <span>Passed GO</span>
-            </button>
-            <button className="dock-btn accent" onClick={() => setUi({ kind: 'event' })}>
-              <b>★</b>
-              <span>Event card</span>
-            </button>
-            <button className="dock-btn" onClick={() => setUi({ kind: 'location' })}>
-              <b>⌖</b>
-              <span>Location</span>
-            </button>
-            {turn.inJail ? (
-              <button className="dock-btn" onClick={() => setUi({ kind: 'corner', space: 'jail' })}>
-                <b>▦</b>
-                <span>Leave Jail</span>
+          {!over && (
+            <nav className="dock" inert={!!pick}>
+              <button className="dock-btn" onClick={() => dispatch({ type: 'go', player: turn.id })}>
+                <b>+{GO_SALARY}</b>
+                <span>Passed GO</span>
               </button>
-            ) : (
-              <button className="dock-btn" onClick={() => setUi({ kind: 'corner', space: 'goToJail' })}>
-                <b>▦</b>
-                <span>Go to Jail</span>
+              <button className="dock-btn accent" onClick={() => setUi({ kind: 'event' })}>
+                <b>★</b>
+                <span>Event card</span>
               </button>
-            )}
-            <button className="dock-btn primary" onClick={() => dispatch({ type: 'endTurn' })} title="End turn (Space)" aria-keyshortcuts="Space">
-              <b>▶</b>
-              <span>End turn</span>
-            </button>
-          </nav>
+              <button className="dock-btn" onClick={() => setUi({ kind: 'location' })}>
+                <b>⌖</b>
+                <span>Location</span>
+              </button>
+              {turn.inJail ? (
+                <button className="dock-btn" onClick={() => setUi({ kind: 'corner', space: 'jail' })}>
+                  <b>▦</b>
+                  <span>Leave Jail</span>
+                </button>
+              ) : (
+                <button className="dock-btn" onClick={() => setUi({ kind: 'corner', space: 'goToJail' })}>
+                  <b>▦</b>
+                  <span>Go to Jail</span>
+                </button>
+              )}
+              <button className="dock-btn primary" onClick={() => dispatch({ type: 'endTurn' })} title="End turn (Space)" aria-keyshortcuts="Space">
+                <b>▶</b>
+                <span>End turn</span>
+              </button>
+            </nav>
+          )}
         </main>
       </div>
 
-      {toast && (
-        <div className={`toast ${toast.error ? 'error' : ''}`} key={toast.id} role="status">
-          {toast.text}
-        </div>
-      )}
+      {over && <GameOver state={state} gameName={gameName} onUndo={doUndo} />}
+      {!over && (
+        <>
+          {toast && (
+            <div className={`toast ${toast.error ? 'error' : ''}`} key={toast.id} role="status">
+              {toast.text}
+            </div>
+          )}
 
-      {ui?.kind === 'property' && (
-        <PropertySheet
-          key={ui.deed}
-          state={state}
-          deedId={ui.deed}
-          defaultActor={state.turn}
-          dispatch={dispatch}
-          onAuction={(deed) => setUi({ kind: 'auction', deed })}
-          onClose={close}
-        />
-      )}
-      {ui?.kind === 'event' && (
-        <EventSheet
-          state={state}
-          at={ui.at}
-          defaultActor={state.turn}
-          dispatch={dispatch}
-          onPick={(card) => {
-            setUi(null);
-            setPick({ actor: state.turn, card, at: ui.at });
-          }}
-          onClose={close}
-        />
-      )}
-      {ui?.kind === 'location' && (
-        <LocationSheet
-          state={state}
-          at={ui.at}
-          dispatch={dispatch}
-          onPaid={(actor) => {
-            setUi(null);
-            setPick({ actor });
-          }}
-          onClose={close}
-        />
-      )}
-      {ui?.kind === 'corner' && <CornerSheet state={state} space={ui.space} dispatch={dispatch} onClose={close} />}
-      {ui?.kind === 'player' && (
-        <PlayerSheet state={state} playerId={ui.id} dispatch={dispatch} onClose={close} onDeed={(deed) => setUi({ kind: 'property', deed })} />
-      )}
-      {ui?.kind === 'auction' && <Auction state={state} deedId={ui.deed} dispatch={dispatch} onClose={close} />}
-      {ui?.kind === 'history' && <HistorySheet state={state} onUndo={doUndo} onClose={close} />}
-      {ui?.kind === 'share' && <ShareSheet id={gameId} name={gameName} onClose={close} />}
-      {ui?.kind === 'menu' && <MenuSheet onNewGame={newGame} onClose={close} sync={sync} name={gameName} onRename={onRename} />}
-      {state.debt && <DebtSheet state={state} dispatch={dispatch} onUndo={doUndo} />}
+          {ui?.kind === 'property' && (
+            <PropertySheet
+              key={ui.deed}
+              state={state}
+              deedId={ui.deed}
+              defaultActor={state.turn}
+              dispatch={dispatch}
+              onAuction={(deed) => setUi({ kind: 'auction', deed })}
+              onClose={close}
+            />
+          )}
+          {ui?.kind === 'event' && (
+            <EventSheet
+              state={state}
+              at={ui.at}
+              defaultActor={state.turn}
+              dispatch={dispatch}
+              onPick={(card) => {
+                setUi(null);
+                setPick({ actor: state.turn, card, at: ui.at });
+              }}
+              onClose={close}
+            />
+          )}
+          {ui?.kind === 'location' && (
+            <LocationSheet
+              state={state}
+              at={ui.at}
+              dispatch={dispatch}
+              onPaid={(actor) => {
+                setUi(null);
+                setPick({ actor });
+              }}
+              onClose={close}
+            />
+          )}
+          {ui?.kind === 'corner' && <CornerSheet state={state} space={ui.space} dispatch={dispatch} onClose={close} />}
+          {ui?.kind === 'player' && (
+            <PlayerSheet state={state} playerId={ui.id} dispatch={dispatch} onClose={close} onDeed={(deed) => setUi({ kind: 'property', deed })} />
+          )}
+          {ui?.kind === 'auction' && <Auction state={state} deedId={ui.deed} dispatch={dispatch} onClose={close} />}
+          {ui?.kind === 'history' && <HistorySheet state={state} onUndo={doUndo} onClose={close} />}
+          {ui?.kind === 'share' && <ShareSheet id={gameId} name={gameName} onClose={close} />}
+          {ui?.kind === 'menu' && <MenuSheet onNewGame={newGame} onClose={close} sync={sync} name={gameName} onRename={onRename} />}
+          {state.debt && <DebtSheet state={state} dispatch={dispatch} onUndo={doUndo} />}
 
-      <FxLayer fx={state.fx} stamp={actionCount} />
+          <FxLayer fx={state.fx} stamp={actionCount} />
+        </>
+      )}
     </div>
   );
 }

@@ -140,7 +140,7 @@ If a payment is more than a player's cash, the app takes all their cash and then
 If you can't cover the debt, you're **bankrupt** 💥 and the game ends. The app ranks everyone by cash plus property value. A tie goes to the player who owns the most expensive single property. 👑
 
 <div align="center">
-<img src="docs/screenshots/scorecard.jpg" alt="The final scorecard, with the winner on top and every player's cash, property and total" width="520">
+<img src="docs/screenshots/scorecard.jpg" alt="The final scorecard, with the winner on top and every player's cash, property and total, in front of the board at dusk with fireworks and cheering crowds" width="760">
 </div>
 
 ---
