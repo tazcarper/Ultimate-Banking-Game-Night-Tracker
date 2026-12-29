@@ -23,6 +23,8 @@ export const wind = { value: 0 };
  * a few lights on, always.
  */
 export const homes = { value: new Float32Array(DEEDS.length + 1).fill(-1) };
+/** 1 while properties that nobody owns are shown without color. */
+export const pale = { value: 1 };
 
 const GLSL_NAMES = SURFACES.map((s, i) => `#define S_${s.toUpperCase()} ${i}`).join('\n');
 
@@ -142,13 +144,15 @@ export function dressUp<M extends THREE.MeshStandardMaterial>(m: M): M {
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uWind = wind;
     shader.uniforms.uHomes = homes;
+    shader.uniforms.uPale = pale;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec4 wear;\nattribute float home;\nvarying vec4 vWear;\nvarying float vHome;\nuniform float uWind;\nuniform float uHomes[${homes.value.length}];\n${GLSL_NAMES}`)
+      .replace('#include <common>', `#include <common>\nattribute vec4 wear;\nattribute float home;\nvarying vec4 vWear;\nvarying float vHome;\nvarying float vRise;\nuniform float uWind;\nuniform float uHomes[${homes.value.length}];\n${GLSL_NAMES}`)
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vWear = wear;
         vHome = uHomes[int(home + 0.5)];
+        vRise = clamp(position.y / 1.6, 0.0, 1.0);
         int surface = int(wear.z + 0.5);
         if (surface == S_CLOTH) {
           // The pole holds one edge; waves run out along the cloth and grow.
@@ -163,7 +167,7 @@ export function dressUp<M extends THREE.MeshStandardMaterial>(m: M): M {
         }`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${PATTERNS}`)
+      .replace('#include <common>', `#include <common>\nuniform float uPale;\nvarying float vRise;\n${PATTERNS}`)
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
@@ -257,6 +261,12 @@ export function dressUp<M extends THREE.MeshStandardMaterial>(m: M): M {
           float grey = dot(outgoingLight, vec3(0.3, 0.59, 0.11));
           vec3 empty = mix(vec3(grey), outgoingLight, 0.72) * vec3(0.56, 0.6, 0.7);
           outgoingLight = mix(empty, outgoingLight * vec3(1.1, 1.02, 0.9), vHome);
+        }
+        if (vHome >= 0.0 && uPale > 0.0) {
+          // Like an architect's white model, until someone buys it. Then the color comes up from the ground.
+          float grey = dot(outgoingLight, vec3(0.3, 0.59, 0.11));
+          float filled = smoothstep(vRise, vRise + 0.25, vHome * 1.25);
+          outgoingLight = mix(outgoingLight, vec3(0.93, 0.95, 1.0) * (0.1 + 0.62 * pow(max(grey, 0.0), 0.6)), uPale * (1.0 - filled));
         }
         #include <opaque_fragment>`,
       );

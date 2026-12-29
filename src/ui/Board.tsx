@@ -159,7 +159,7 @@ export function Board({
               aria-hidden
             >
               {change ?? (
-                <span className="cell-houses rent-tag" data-houses={i} style={{ visibility: fx.signed(i) ? 'hidden' : undefined }}>
+                <span className="cell-houses rent-tag" data-houses={i}>
                   <span className="tag-houses">
                     <HouseIcon />
                     {fx.level(space.deed)}

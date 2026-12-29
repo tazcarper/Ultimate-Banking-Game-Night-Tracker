@@ -147,10 +147,8 @@ let seq = 0;
 const TRAIL = [0.3, 0.45, 0.58, 0.68, 0.77, 0.85, 0.92];
 /** Length of the house-drop animation; it hits the ground 28% of the way in. */
 const HOUSE_MS = 1700;
-/** The lights come on while the sign says SOLD. */
-const SIGN_MS = 1000;
-/** The first house goes up where the sign stood, once it has popped. */
-const BUILD_MS = 1400;
+/** A moment for the first house to land, before the building fills with color. */
+const MOVE_IN_MS = 400;
 
 function webglAvailable() {
   try {
@@ -189,9 +187,6 @@ const owned = (state: GameState) => DEEDS.filter((d) => state.props[d.id].owner 
 /** Behind bars right now. Just visiting doesn't count, nor does someone who has since moved on. */
 const jailed = (p: GameState['players'][number]) => p.inJail && !p.bankrupt && p.position === JAIL_SPACE;
 
-/** Spaces with a property that nobody owns. */
-const forSale = (state: GameState) => new Set(Object.entries(DEED_SPACE).flatMap(([deed, space]) => (state.props[Number(deed)].owner === null ? [space] : [])));
-
 export function useBoardFx(state: GameState, stamp: number, board: HTMLElement | null, picking = false) {
   const prevPos = useRef(state.players.map((p) => p.position));
   const prevJail = useRef(state.players.map(jailed));
@@ -204,11 +199,8 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
   // show the level they had, by deed.
   const [held, setHeld] = useState<Record<number, number>>({});
   const bonuses = useRef<(SoldOut & { give: () => void })[]>([]);
-  // Sold signs stand where the rent goes, so a new owner's rent shows once the sign has popped. By space.
-  const [signed, setSigned] = useState<ReadonlySet<number>>(new Set());
   const release = () => {
     bonuses.current = [];
-    setSigned((s) => (s.size ? new Set() : s));
     setHeld((h) => (Object.keys(h).length ? {} : h));
   };
   const scene = useRef<BoardScene | null>(null);
@@ -231,7 +223,6 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
       scene.current = sc;
       if (import.meta.env.DEV) Object.assign(window, { boardScene: sc }); // for screenshots and test clips
       sc.onStep = () => play('step');
-      sc.onSignGone = (space) => setSigned((s) => new Set([...s].filter((x) => x !== space)));
       sc.onSound = (snd) => play(snd);
       sc.onDrive = (f) => {
         const stage = board.parentElement!;
@@ -310,7 +301,6 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         cancelIntro();
         prepare();
       }
-      sc.setForSale(forSale(stateRef.current));
       const jailAt = centre(board, JAIL_SPACE);
       if (jailAt) sc.jailMatch(jailAt, Math.min(jailAt.w, jailAt.h), stateRef.current.players.some(jailed));
       const ro = new ResizeObserver(fit);
@@ -375,7 +365,6 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
       scene.current?.stopDrive(); // undone
       release();
       scene.current?.setHomes(owned(state));
-      scene.current?.setForSale(forSale(state));
       const jailAt = board && centre(board, JAIL_SPACE);
       if (jailAt) scene.current?.jailMatch(jailAt, Math.min(jailAt.w, jailAt.h), state.players.some(jailed));
       return;
@@ -412,14 +401,11 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
     const newDrops: Drop[] = [];
     for (const f of state.fx) {
       if (f.kind === 'level' && group?.levels.includes(f)) continue;
-      if (f.kind === 'built') newDrops.push({ id: ++seq, deed: f.deed, level: 1, up: true, delay: moveTime + (sc ? BUILD_MS : 0) });
+      if (f.kind === 'built') newDrops.push({ id: ++seq, deed: f.deed, level: 1, up: true, delay: moveTime });
       if (f.kind === 'level') newDrops.push({ id: ++seq, deed: f.deed, level: f.to, up: f.to > f.from, delay: moveTime + newDrops.length * 120 });
     }
 
     if (sc && board) {
-      sc.setForSale(forSale(state), moveTime);
-      const sales = [...had].flatMap(([deed, owner]) => (owner === null && state.props[deed].owner !== null ? [DEED_SPACE[deed]] : []));
-      if (sales.length && !state.over) setSigned((s) => new Set([...s, ...sales]));
       for (const m of drives ? [] : newMoves) {
         const pts = m.path.map((s) => street(board, s)).filter(Boolean) as Point[];
         sc.move(m.player, pts, m.fly);
@@ -447,7 +433,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
       for (const d of newDrops) drop(d);
       for (const { id } of DEEDS) {
         const home = state.props[id].owner !== null;
-        if (home !== (had.get(id) !== null)) sc.moveIn(id, home, moveTime + (home ? SIGN_MS : 0));
+        if (home !== (had.get(id) !== null)) sc.moveIn(id, home, moveTime + (home ? MOVE_IN_MS : 0));
       }
       if (group) {
         const give = () => {
@@ -464,7 +450,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         setHeld((h) => ({ ...h, ...Object.fromEntries(group.levels.map((f) => [f.deed, f.from])) }));
         holdBanner(stamp);
         // The neighbors celebrate once the last house has landed.
-        sc.throwParty(group.color, moveTime + BUILD_MS + HOUSE_MS, give);
+        sc.throwParty(group.color, moveTime + HOUSE_MS, give);
       }
       const jailAt = centre(board, JAIL_SPACE);
       const entered = state.players.some((p, i) => jailed(p) && !wasJailed[i]);
@@ -489,8 +475,6 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
     moving,
     /** The rent level to show on a property. */
     level: (deed: number) => held[deed] ?? state.props[deed].level,
-    /** The SOLD sign is still where a property's rent goes. */
-    signed: (space: number) => signed.has(space),
     three: USE_3D,
     skip: () => scene.current?.skipDrive(),
     layer: (board: HTMLElement | null) => (
