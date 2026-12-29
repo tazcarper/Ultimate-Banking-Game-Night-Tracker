@@ -6,13 +6,23 @@ import { SWING, W, at, heading, routeTo } from './drive';
 /** Seconds a sign takes to come up, and to flip to SOLD and pop away. */
 const PLANT = 0.35;
 const SOLD = 1.5;
+const POP = SOLD * 0.86;
 /** Where a sign stands: a little past the middle of its lot, in the front yard. */
 const ALONG = 27;
 const SETBACK = -37;
-/** On the board, signs lie back to face the viewer (rad), a little larger, over the house so that no number or price is covered. */
+/** On the board, signs lie back to face the viewer (rad), a little larger. */
 const RECLINE = 1.05;
 const LARGER = 1.7;
-const OVER_HOUSE = { out: -60, down: 21, up: 34 };
+/**
+ * There they stand just inside the ring of tiles, where an owned property has its rent, so that they
+ * cover neither the house nor the price. How far in, by side: signs are upright on screen, so the top
+ * side needs the most room.
+ */
+const INSIDE = [-108, -106, -122, -106];
+const DOWN = 21;
+const UP = 34;
+/** Left and right signs next to a corner move along their side, clear of the ones round the corner. */
+const NUDGE: Record<number, number> = { 10: 30, 17: -50, 28: 50, 35: -30 };
 
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -80,7 +90,7 @@ export class Signs {
   /** Signs that have just been sold leave as one of these, with SOLD on the back. */
   readonly root = new THREE.Group();
   /** Told when a sold sign pops, and where. */
-  onPop?: (x: number, z: number, size: number) => void;
+  onPop?: (x: number, z: number, size: number, space: number) => void;
   private farewells = new Map<number, THREE.Group>();
   private front = model('front');
   private back = model('back');
@@ -148,9 +158,9 @@ export class Signs {
         if (!l.up) continue;
         const before = l.leaving ?? 0;
         l.leaving = before + dt;
-        if (before < SOLD * 0.86 && l.leaving >= SOLD * 0.86) {
+        if (before < POP && l.leaving >= POP) {
           const at = this.spot(l).position;
-          this.onPop?.(at.x, at.z, 21 * this.k);
+          this.onPop?.(at.x, at.z, 21 * this.k, l.space);
         }
         if (l.leaving >= SOLD) {
           l.up = 0;
@@ -166,9 +176,9 @@ export class Signs {
   private spot(l: Lot) {
     const o = new THREE.Object3D();
     const d = routeTo(l.space) + ALONG;
-    const house = at(routeTo(l.space), OVER_HOUSE.out, OVER_HOUSE.up);
-    house.z += OVER_HOUSE.down;
-    o.position.copy(house.lerp(at(d, SETBACK), this.street)).multiplyScalar(this.k).add(new THREE.Vector3(l.dx, 0, l.dz));
+    const board = at(routeTo(l.space) + (NUDGE[l.space] ?? 0), INSIDE[Math.floor(l.space / 9)], UP);
+    board.z += DOWN;
+    o.position.copy(board.lerp(at(d, SETBACK), this.street)).multiplyScalar(this.k).add(new THREE.Vector3(l.dx, 0, l.dz));
     // In a drive: turned towards whoever is coming down the street. On the board: upright on screen, like the tiles.
     const turn = -heading(d) + SWING * 0.75;
     o.rotation.order = 'YXZ';

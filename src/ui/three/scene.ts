@@ -278,6 +278,8 @@ export class BoardScene {
   private last = performance.now();
   private now = 0;
   onStep: () => void = () => {};
+  /** A sold property's sign has popped, by space. */
+  onSignGone: (space: number) => void = () => {};
   onSound?: (s: 'honk' | 'horn' | 'clank' | 'click' | 'screech' | 'pop' | 'party') => void;
   private cornerSize = 1;
   /** How far the jail building has grown, 0 to 1. */
@@ -323,7 +325,8 @@ export class BoardScene {
 
     this.loop = this.loop.bind(this);
     this.scene.add(this.signs.root);
-    this.signs.onPop = (x, z, size) => {
+    this.signs.onPop = (x, z, size, space) => {
+      this.onSignGone(space);
       this.onSound?.('pop');
       this.puff(x, size * 0.3, z, { n: 8, ring: true, size: size * 0.22, spread: size * 1.6, up: 5, life: 0.5, opacity: 0.8 });
     };
