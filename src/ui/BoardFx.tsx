@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { BOARD, COLOR_HEX, DEED_BY_ID, DEED_SPACE, JAIL_SPACE } from '../data/game';
+import { BOARD, COLOR_HEX, DEEDS, DEED_BY_ID, DEED_SPACE, JAIL_SPACE } from '../data/game';
 import { ownedBy, standings, type GameState } from '../engine/engine';
 import { TokenSprite, restFacing } from './TokenSprite';
 import { takeBoard } from './warm';
 import type { BoardScene, Lot, Slide, TokenInfo, View } from './three/scene';
+import { completed } from './groups';
 import { cancelIntro, introPlaying, takeIntro } from './intro';
 import { play } from './sound';
 import { PACE, TRAVEL, animationSpeed, onAnimationSpeed, paceAll, paced } from './speed';
@@ -146,6 +147,8 @@ let seq = 0;
 const TRAIL = [0.3, 0.45, 0.58, 0.68, 0.77, 0.85, 0.92];
 /** Length of the house-drop animation; it hits the ground 28% of the way in. */
 const HOUSE_MS = 1700;
+/** The SOLD sign is mostly out of the way by then, so the lights can be seen coming on. */
+const SIGN_MS = 1000;
 
 function webglAvailable() {
   try {
@@ -177,6 +180,10 @@ function tokenInfos(board: HTMLElement, state: GameState): TokenInfo[] {
   });
 }
 
+/** Who owns each property, by deed. */
+const owners = (state: GameState) => new Map(DEEDS.map((d) => [d.id, state.props[d.id].owner]));
+const owned = (state: GameState) => DEEDS.filter((d) => state.props[d.id].owner !== null).map((d) => d.id);
+
 /** Behind bars right now. Just visiting doesn't count, nor does someone who has since moved on. */
 const jailed = (p: GameState['players'][number]) => p.inJail && !p.bankrupt && p.position === JAIL_SPACE;
 
@@ -186,6 +193,7 @@ const forSale = (state: GameState) => new Set(Object.entries(DEED_SPACE).flatMap
 export function useBoardFx(state: GameState, stamp: number, board: HTMLElement | null, picking = false) {
   const prevPos = useRef(state.players.map((p) => p.position));
   const prevJail = useRef(state.players.map(jailed));
+  const prevOwner = useRef(owners(state));
   const prevStamp = useRef(stamp);
   const [moves, setMoves] = useState<Move[]>([]);
   const [drops, setDrops] = useState<Drop[]>([]);
@@ -264,6 +272,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
       };
       party();
       refit.current = party;
+      sc.setHomes(owned(stateRef.current));
       sc.wake();
       // The drive's scenery takes a moment to build, so do it while nothing is happening.
       let idle = 0;
@@ -342,11 +351,14 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
     const before = prevPos.current;
     prevPos.current = state.players.map((p) => p.position);
     const wasJailed = prevJail.current;
+    const had = prevOwner.current;
+    prevOwner.current = owners(state);
     prevJail.current = state.players.map(jailed);
     const forward = stamp > prevStamp.current;
     prevStamp.current = stamp;
     if (!forward) {
       scene.current?.stopDrive(); // undone
+      scene.current?.setHomes(owned(state));
       scene.current?.setForSale(forSale(state));
       const jailAt = board && centre(board, JAIL_SPACE);
       if (jailAt) scene.current?.jailMatch(jailAt, Math.min(jailAt.w, jailAt.h), state.players.some(jailed));
@@ -399,6 +411,13 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
           (snd) => play(snd),
         );
       }
+      for (const { id } of DEEDS) {
+        const home = state.props[id].owner !== null;
+        if (home !== (had.get(id) !== null)) sc.moveIn(id, home, moveTime + (home ? SIGN_MS : 0));
+      }
+      // One player has the whole group now: the neighbors celebrate, once the houses have landed.
+      const last = newDrops[newDrops.length - 1];
+      if (!state.over) for (const color of completed(had, prevOwner.current)) sc.throwParty(color, last ? last.delay + HOUSE_MS : moveTime);
       const jailAt = centre(board, JAIL_SPACE);
       const entered = state.players.some((p, i) => jailed(p) && !wasJailed[i]);
       const left = state.players.some((p, i) => !jailed(p) && wasJailed[i]);

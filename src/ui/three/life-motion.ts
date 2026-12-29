@@ -207,6 +207,20 @@ export function cheer(r: Rig, t: number, amount: number) {
   show(r, mix(idle(t), joy, clamp(amount)));
 }
 
+/** Dancing on the spot: hips from side to side, a bounce on every beat, and the arms pumping up in turn. `beat` is in beats. */
+export function dance(r: Rig, beat: number, amount: number) {
+  const a = beat * PI;
+  const [s, bounce] = [sin(a), abs(cos(a))];
+  const up = (v: number) => 0.7 + 1.5 * ease(-0.5, 0.9, v);
+  const groove = pose({
+    dy: -0.14 * bounce, upL: 0.14 * bounce + 0.16 * max(0, s), upR: 0.14 * bounce + 0.16 * max(0, -s), dz: 0.22 * s,
+    tall: 1 + 0.07 * (1 - bounce), roll: 0.24 * s, twist: 0.45 * s, lean: -0.08,
+    headX: -0.24 * s, headZ: 0.12 * bounce, outL: 0.16, outR: 0.16,
+    armLX: up(s), armRX: up(-s), armLZ: 0.5, armRZ: 0.5,
+  });
+  show(r, mix(idle(beat), groove, clamp(amount)));
+}
+
 /** On a low seat, legs out in front, hands on knees. The seat is 0.0085 above the rig's origin, as in the rowboat. */
 const SIT = pose({ dy: -0.3, legL: 1.3, legR: 1.3, outL: 0.1, outR: 0.1, lean: 0.03, armLZ: 0.75, armRZ: 0.75, armLX: -0.2, armRX: -0.2 });
 export function sit(r: Rig) {

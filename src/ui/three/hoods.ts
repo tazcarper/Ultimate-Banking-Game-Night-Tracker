@@ -906,7 +906,9 @@ export function hoodModel(deed: number): THREE.Mesh {
   const target = HEIGHT[0] + (HEIGHT[1] - HEIGHT[0]) * rich * (color === 'darkBlue' ? TOWERS : 1);
   const sy = Math.sqrt(target * h * sx * 1.25) / h;
   geo.scale(sx, sy, sz);
+  geo.setAttribute('home', new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count).fill(deed), 1));
   const mesh = finish(geo);
+  mesh.userData.deed = deed;
   mesh.userData.vents = kit.vents.map((v) => v.add(new THREE.Vector3(-(b.min.x + b.max.x) / 2, 0, -(b.min.z + b.max.z) / 2)).multiply(new THREE.Vector3(sx, sy, sz)));
   return mesh;
 }

@@ -502,3 +502,22 @@ export function jailModel() {
   g.userData = { grate, lock, shackle };
   return g;
 }
+
+let glowMap: THREE.Texture | null = null;
+/** A soft-edged pool of light, brightest where a house stands. */
+export function glowTexture() {
+  if (glowMap) return glowMap;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(64, 64);
+  for (let y = 0; y < 64; y++)
+    for (let x = 0; x < 64; x++) {
+      const [u, v] = [Math.abs((x + 0.5) / 32 - 1), Math.abs((y + 0.5) / 32 - 1)];
+      const away = Math.min(1, (u ** 3 + v ** 3) ** (1 / 3));
+      const k = 1 - away;
+      img.data.set([255, 255, 255, 255 * k * k * (3 - 2 * k)], (y * 64 + x) * 4);
+    }
+  g.putImageData(img, 0, 0);
+  return (glowMap = new THREE.CanvasTexture(c));
+}
