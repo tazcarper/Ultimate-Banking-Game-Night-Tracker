@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { neighbours, deedsOnSide } from '../data/game';
-import { apply, can, initialState, replay, rentFor, standings, type Action, type GameState, type PlayerSetup } from './engine';
+import { apply, can, initialState, jailBlock, replay, rentFor, standings, type Action, type GameState, type PlayerSetup } from './engine';
 
 const SETUP: PlayerSetup[] = [
   { name: 'Car', token: 'car', color: 'red' },
@@ -122,6 +122,30 @@ describe('GO, Location and Jail', () => {
     expect(s.players[1].cash).toBe(1400);
     s = then(s, { type: 'goToJail', player: 1 }, { type: 'leaveJailFree', player: 1 });
     expect(s.players[1].cash).toBe(1400);
+  });
+  it('makes a jailed player leave Jail before landing anywhere', () => {
+    let s = run({ type: 'buy', player: 0, deed: 5 }, { type: 'buy', player: 1, deed: 1 }, { type: 'goToJail', player: 1 });
+    const moves: Action[] = [
+      { type: 'buy', player: 1, deed: 2 },
+      { type: 'payRent', player: 1, deed: 5 },
+      { type: 'raiseOwn', player: 1, deed: 1 },
+      { type: 'locationFee', player: 1 },
+      { type: 'moveTo', player: 1, space: 2 },
+      { type: 'go', player: 1, landed: true },
+      { type: 'event', player: 1, card: 1, deed: 1 },
+    ];
+    for (const a of moves) expect(can(s, a), a.type).toBe(false);
+    expect(jailBlock(s, moves[0])).toBe('Ship is in Jail. Leave Jail first.');
+    // The others play on, and paying the fine or ending the turn is always allowed.
+    expect(can(s, { type: 'buy', player: 2, deed: 2 })).toBe(true);
+    expect(can(s, { type: 'payJail', player: 1 })).toBe(true);
+    expect(can(s, { type: 'endTurn' })).toBe(true);
+    s = then(s, { type: 'payJail', player: 1 });
+    for (const a of moves) expect(can(s, a), a.type).toBe(true);
+  });
+  it('still replays games saved before that rule', () => {
+    const s = run({ type: 'goToJail', player: 1 }, { type: 'buy', player: 1, deed: 2 });
+    expect(s.props[2].owner).toBe(1);
   });
   it('keeps jailed players out of auctions', () => {
     const s = run({ type: 'goToJail', player: 1 });

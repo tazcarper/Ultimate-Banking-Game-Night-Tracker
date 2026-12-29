@@ -9,7 +9,7 @@ import { DebtSheet, GameOver, HistorySheet, MenuSheet, PlayerSheet } from './Pan
 import { usePicking } from './Picking';
 import type { Pick } from './pickRules';
 import { Players } from './Players';
-import { ActorPicker, PropertySheet } from './PropertySheet';
+import { ActorPicker, LeaveJailFirst, PropertySheet } from './PropertySheet';
 import { Sheet, money, tokenIcon } from './common';
 import { play } from './sound';
 import { navigate } from './router';
@@ -365,15 +365,21 @@ function LocationSheet({
       <p>Pay {money(LOCATION_FEE)} to move to any property. Buy it if it's unowned, or raise the rent if it's yours. No GO salary on the way.</p>
       <ActorPicker state={state} value={actor} onChange={setActor} />
       <div className="actions">
-        <button className="btn primary big" disabled={!can(state, a)} onClick={() => dispatch(a) && onPaid(actor)}>
-          Pay {money(LOCATION_FEE)} and pick the property
-        </button>
-        <button
-          className="btn secondary"
-          onClick={() => (at === undefined ? onClose() : dispatch({ type: 'moveTo', player: actor, space: at }) && onClose())}
-        >
-          Stay put, do nothing
-        </button>
+        {state.players[actor].inJail ? (
+          <LeaveJailFirst state={state} player={actor} dispatch={dispatch} />
+        ) : (
+          <>
+            <button className="btn primary big" disabled={!can(state, a)} onClick={() => dispatch(a) && onPaid(actor)}>
+              Pay {money(LOCATION_FEE)} and pick the property
+            </button>
+            <button
+              className="btn secondary"
+              onClick={() => (at === undefined ? onClose() : dispatch({ type: 'moveTo', player: actor, space: at }) && onClose())}
+            >
+              Stay put, do nothing
+            </button>
+          </>
+        )}
       </div>
     </Sheet>
   );
@@ -402,14 +408,17 @@ function CornerSheet({
       )}
       <ActorPicker state={state} value={actor} onChange={setActor} label="Who landed here?" />
       <div className="actions">
-        {space === 'go' && (
-          <button className="btn primary big" onClick={() => run({ type: 'go', player: actor, landed: true })}>
-            Landed on GO: collect {money(GO_SALARY)}
-          </button>
-        )}
+        {space === 'go' &&
+          (p.inJail ? (
+            <LeaveJailFirst state={state} player={actor} dispatch={dispatch} />
+          ) : (
+            <button className="btn primary big" onClick={() => run({ type: 'go', player: actor, landed: true })}>
+              Landed on GO: collect {money(GO_SALARY)}
+            </button>
+          ))}
         {space === 'freeParking' &&
           (p.inJail ? (
-            <p className="note">{p.name} is in Jail.</p>
+            <LeaveJailFirst state={state} player={actor} dispatch={dispatch} />
           ) : (
             <button className="btn primary big" onClick={() => run({ type: 'moveTo', player: actor, space: FREE_PARKING_SPACE })}>
               {p.name} is on Free Parking
