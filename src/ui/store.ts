@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apply, GameError, replay, type Action, type GameState, type PlayerSetup } from '../engine/engine';
+import { apply, GameError, jailBlock, replay, type Action, type GameState, type PlayerSetup } from '../engine/engine';
 import { Cloud, cloudState } from './cloud';
 import { tokenColor } from './common';
 import { Local, type LocalGame } from './local';
@@ -123,6 +123,8 @@ export function useGame(id: string) {
   const dispatch = useCallback(
     (action: Action): string | null => {
       if (!state) return 'No game in progress.';
+      const jailed = jailBlock(state, action);
+      if (jailed) return jailed;
       try {
         apply(state, action);
       } catch (e) {

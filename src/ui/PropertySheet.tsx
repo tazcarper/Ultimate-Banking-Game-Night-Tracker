@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { COLOR_HEX, COLOR_NAME, DEED_BY_ID } from '../data/game';
+import { COLOR_HEX, COLOR_NAME, DEED_BY_ID, JAIL_FEE } from '../data/game';
 import { can, type Action, type GameState } from '../engine/engine';
 import { PlayerChip, Sheet, money, tokenIcon } from './common';
 import { TokenSprite } from './TokenSprite';
@@ -28,6 +28,22 @@ export function ActorPicker({
           ))}
       </div>
     </div>
+  );
+}
+
+/** Stands in for what a jailed player could do on a space: they leave Jail first, then carry on here. */
+export function LeaveJailFirst({ state, player, dispatch }: { state: GameState; player: number; dispatch: (a: Action) => boolean }) {
+  const { name } = state.players[player];
+  return (
+    <>
+      <p className="note">{name} is in Jail and has to leave before moving on.</p>
+      <button className="btn primary big" onClick={() => dispatch({ type: 'payJail', player })}>
+        Pay {money(JAIL_FEE)} to leave Jail
+      </button>
+      <button className="btn secondary" onClick={() => dispatch({ type: 'leaveJailFree', player })}>
+        Rolled a double: leave free
+      </button>
+    </>
   );
 }
 
@@ -77,7 +93,9 @@ export function PropertySheet({
   };
 
   let actions: React.ReactNode;
-  if (!owner) {
+  if (me.inJail) {
+    actions = <LeaveJailFirst state={state} player={actor} dispatch={dispatch} />;
+  } else if (!owner) {
     const buy: Action = { type: 'buy', player: actor, deed: deedId };
     actions = (
       <>

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { EVENT_CARDS, type EventCard, type EventEffect } from '../data/game';
-import { apply, GameError, type Action, type GameState } from '../engine/engine';
-import { ActorPicker } from './PropertySheet';
+import { apply, GameError, jailBlock, type Action, type GameState } from '../engine/engine';
+import { ActorPicker, LeaveJailFirst } from './PropertySheet';
 import { PlayerChip, Sheet } from './common';
 import { picksProperty } from './pickRules';
 import { TokenSprite } from './TokenSprite';
@@ -58,6 +58,8 @@ export function EventSheet({
   // Preview the result by running the action against the current state.
   const preview = useMemo(() => {
     if (!action) return null;
+    const jailed = jailBlock(state, action);
+    if (jailed) return { ok: false as const, error: jailed };
     try {
       const next = apply(state, action);
       return { ok: true as const, log: next.log.slice(state.log.length) };
@@ -67,6 +69,15 @@ export function EventSheet({
     }
   }, [state, action]);
 
+  if (!card && state.players[defaultActor].inJail) {
+    return (
+      <Sheet title="Event card" onClose={onClose}>
+        <div className="actions">
+          <LeaveJailFirst state={state} player={defaultActor} dispatch={dispatch} />
+        </div>
+      </Sheet>
+    );
+  }
   if (!card) {
     return (
       <Sheet title="Which Event card?" onClose={onClose} wide>
@@ -140,6 +151,7 @@ export function EventSheet({
       )}
 
       <div className="actions">
+        {state.players[actor].inJail && <LeaveJailFirst state={state} player={actor} dispatch={dispatch} />}
         <button className="btn primary big" disabled={!preview?.ok} onClick={() => action && dispatch(action) && onClose()}>
           Play card
           {!preview?.ok && preview?.error && <small>{preview.error}</small>}

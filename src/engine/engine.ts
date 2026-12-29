@@ -129,8 +129,21 @@ export function replay(setup: PlayerSetup[], actions: Action[]): GameState {
   return actions.reduce(apply, initialState(setup));
 }
 
+/**
+ * Why a jailed player may not do this yet, or null. Nobody lands anywhere before leaving Jail.
+ * Checked before a new action is taken, not in `apply`: games saved before this rule must still replay.
+ */
+export function jailBlock(state: GameState, action: Action): string | null {
+  const lands =
+    ['buy', 'payRent', 'raiseOwn', 'locationFee', 'moveTo', 'event'].includes(action.type) || (action.type === 'go' && !!action.landed);
+  if (!lands || !('player' in action)) return null;
+  const p = state.players[action.player];
+  return p?.inJail && !p.bankrupt ? `${p.name} is in Jail. Leave Jail first.` : null;
+}
+
 /** True when the action is legal in this state. */
 export function can(state: GameState, action: Action): boolean {
+  if (jailBlock(state, action)) return false;
   try {
     apply(state, action);
     return true;
