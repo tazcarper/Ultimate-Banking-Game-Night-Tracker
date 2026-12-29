@@ -653,6 +653,7 @@ export class BoardScene {
       m = dressUp(material.clone());
       m.transparent = true;
       m.opacity = step;
+      m.alphaTest *= step; // or everything below half would be cut away
       this.faint.set(step, m);
     }
     return m;
