@@ -4,7 +4,7 @@ import { ownedBy, standings, type GameState } from '../engine/engine';
 import { TokenSprite, restFacing } from './TokenSprite';
 import { takeBoard } from './warm';
 import type { BoardScene, Lot, Slide, TokenInfo, View } from './three/scene';
-import { completed } from './groups';
+import { announce, holdBanner, soldOut, type SoldOut } from './groups';
 import { cancelIntro, introPlaying, takeIntro } from './intro';
 import { play } from './sound';
 import { PACE, TRAVEL, animationSpeed, onAnimationSpeed, paceAll, paced } from './speed';
@@ -198,6 +198,14 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
   const [moves, setMoves] = useState<Move[]>([]);
   const [drops, setDrops] = useState<Drop[]>([]);
   const [host, setHost] = useState<HTMLElement | null>(null);
+  // A group's bonus counts at once, but shows after its block party: until then these properties
+  // show the level they had, by deed.
+  const [held, setHeld] = useState<Record<number, number>>({});
+  const bonuses = useRef<(SoldOut & { give: () => void })[]>([]);
+  const release = () => {
+    bonuses.current = [];
+    setHeld((h) => (Object.keys(h).length ? {} : h));
+  };
   const scene = useRef<BoardScene | null>(null);
   const refit = useRef(() => {});
   const stateRef = useRef(state);
@@ -308,6 +316,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         sc.dispose();
         host.replaceChildren();
         window.clearTimeout(idle);
+        release();
         scene.current = null;
         refit.current = () => {};
       };
@@ -358,6 +367,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
     prevStamp.current = stamp;
     if (!forward) {
       scene.current?.stopDrive(); // undone
+      release();
       scene.current?.setHomes(owned(state));
       scene.current?.setForSale(forSale(state));
       const jailAt = board && centre(board, JAIL_SPACE);
@@ -383,8 +393,19 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
     const drives = !!driven && sc!.startDrive(driven.player, driven.path[0], driven.path[driven.path.length - 1]);
     const moveTime = Math.max(0, ...newMoves.map((m) => (drives ? sc!.driveMs(state.players[m.player].token, m.path[0], m.path[m.path.length - 1]) : sc ? sc.tripMs(m.path.length - 1, m.fly, state.players[m.player].token) : moveDuration(m))));
 
+    // If something else has happened to a property that is waiting for its bonus, it can't wait.
+    if (state.over) release();
+    for (const due of bonuses.current) {
+      if (due.levels.every((f) => state.props[f.deed].level === f.to)) continue;
+      due.give();
+      setHeld((h) => Object.fromEntries(Object.entries(h).filter(([deed]) => !due.levels.some((f) => f.deed === +deed))));
+    }
+    // The last property of a group was bought: first the party, then the bonus.
+    const group = sc && board && !state.over ? soldOut(state.fx) : null;
+
     const newDrops: Drop[] = [];
     for (const f of state.fx) {
+      if (f.kind === 'level' && group?.levels.includes(f)) continue;
       if (f.kind === 'built') newDrops.push({ id: ++seq, deed: f.deed, level: 1, up: true, delay: moveTime });
       if (f.kind === 'level') newDrops.push({ id: ++seq, deed: f.deed, level: f.to, up: f.to > f.from, delay: moveTime + newDrops.length * 120 });
     }
@@ -395,11 +416,12 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         const pts = m.path.map((s) => street(board, s)).filter(Boolean) as Point[];
         sc.move(m.player, pts, m.fly);
       }
-      for (const d of newDrops) {
+      const drop = (d: Omit<Drop, 'id'>, landed?: () => void) => {
         const at = houseSpot(board, DEED_SPACE[d.deed]);
-        if (!at) continue;
-        const owner = state.props[d.deed].owner;
-        const color = owner !== null ? state.players[owner].color : COLOR_HEX[DEED_BY_ID[d.deed].color];
+        if (!at) return landed?.();
+        const now = stateRef.current;
+        const owner = now.props[d.deed].owner;
+        const color = owner !== null ? now.players[owner].color : COLOR_HEX[DEED_BY_ID[d.deed].color];
         sc.build(
           at,
           Math.min(at.w, at.h),
@@ -407,17 +429,35 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
           d.level,
           d.up,
           d.delay,
-          () => jolt(board, DEED_SPACE[d.deed]),
+          () => {
+            jolt(board, DEED_SPACE[d.deed]);
+            landed?.();
+          },
           (snd) => play(snd),
         );
-      }
+      };
+      for (const d of newDrops) drop(d);
       for (const { id } of DEEDS) {
         const home = state.props[id].owner !== null;
         if (home !== (had.get(id) !== null)) sc.moveIn(id, home, moveTime + (home ? SIGN_MS : 0));
       }
-      // One player has the whole group now: the neighbors celebrate, once the houses have landed.
-      const last = newDrops[newDrops.length - 1];
-      if (!state.over) for (const color of completed(had, prevOwner.current)) sc.throwParty(color, last ? last.delay + HOUSE_MS : moveTime);
+      if (group) {
+        const give = () => {
+          if (!bonuses.current.includes(mine)) return;
+          bonuses.current = bonuses.current.filter((b) => b !== mine);
+          announce(group.text);
+          group.levels.forEach((f, i) =>
+            // The tag changes as the house lands.
+            drop({ deed: f.deed, level: f.to, up: true, delay: i * 120 }, () => setHeld(({ [f.deed]: _, ...rest }) => rest)),
+          );
+        };
+        const mine = { ...group, give };
+        bonuses.current.push(mine);
+        setHeld((h) => ({ ...h, ...Object.fromEntries(group.levels.map((f) => [f.deed, f.from])) }));
+        holdBanner(stamp);
+        // The neighbors celebrate once the last house has landed.
+        sc.throwParty(group.color, moveTime + HOUSE_MS, give);
+      }
       const jailAt = centre(board, JAIL_SPACE);
       const entered = state.players.some((p, i) => jailed(p) && !wasJailed[i]);
       const left = state.players.some((p, i) => !jailed(p) && wasJailed[i]);
@@ -439,6 +479,8 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
   const moving = new Set(moves.map((m) => m.player));
   return {
     moving,
+    /** The rent level to show on a property. */
+    level: (deed: number) => held[deed] ?? state.props[deed].level,
     three: USE_3D,
     skip: () => scene.current?.skipDrive(),
     layer: (board: HTMLElement | null) => (

@@ -577,11 +577,14 @@ export class BoardScene {
     g.rotation.y = m.rotation.y;
     g.scale.set(m.scale.x * 2.7, 1, m.scale.z * 1.9);
   }
-  /** A block party in the streets of one color group. `delay` is in scene time. */
-  throwParty(color: ColorSet, delay: number) {
-    this.parties.push({ color, start: this.now + delay, t: 0 });
+  /**
+   * A block party in the streets of one color group. `delay` is in scene time. `onEnd` is for what
+   * comes next; it isn't called if the party is called off (by an undo, or the end of the game).
+   */
+  throwParty(color: ColorSet, delay: number, onEnd?: () => void) {
+    this.parties.push({ color, start: this.now + delay, t: 0, onEnd });
   }
-  private parties: { color: ColorSet; start: number; t: number }[] = [];
+  private parties: { color: ColorSet; start: number; t: number; onEnd?: () => void }[] = [];
   private blockParty: BlockParty | null = null;
   /** 1 while there is a party to look at, and 0 while the board is busy with something else. */
   private partySeen = 0;
@@ -597,9 +600,9 @@ export class BoardScene {
     this.partySeen = clamp01(this.partySeen + (busy ? -dt : dt) / 0.2);
     if (busy && !this.partySeen) {
       // Someone moved on. If there was much left to see, it starts over when they get there.
+      // If not, it ends then, so that what comes next is seen.
       p.t = p.t > PARTY * 0.5 ? PARTY : 0;
       party.mesh.visible = false;
-      if (p.t >= PARTY) this.parties.shift();
       return;
     }
     if (!p.t && !busy) this.onSound?.('party');
@@ -608,6 +611,7 @@ export class BoardScene {
     if (p.t < PARTY) return;
     this.parties.shift();
     this.partySeen = 0;
+    p.onEnd?.();
   }
   /** The street in front of each property of a group. */
   private streets(color: ColorSet): Street[] {
