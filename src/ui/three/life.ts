@@ -9,9 +9,10 @@ import { puffTexture } from './models';
 import { Crowd } from './celebrate';
 
 /**
- * Life in the landscape in the middle of the board. Clouds, moored boats, glints on the lake, the ski
- * lift and the mill's smoke never stop. Everything else is a small moment, such as a skier or someone
- * fishing: one plays at a time, with a quiet pause before the next.
+ * Life in the landscape in the middle of the board. Some of it never stops: clouds, the boats going round the
+ * lake, someone fishing from one of them, deer and birds in the woods, the ski lift and the mill's smoke. It is
+ * slow, and mostly still. Everything else is a small moment, such as a skier: one plays at a time, with a quiet
+ * pause before the next.
  *
  * This file says who goes where, and when. The figures are built in life-models.ts and posed in
  * life-motion.ts.
@@ -234,16 +235,16 @@ class Walker {
   }
 }
 
-/** Ways round the water. The boats lie where their loop begins, so they come home facing as they left. */
-const SAIL = new Path([[-0.42, 0.7], [-0.34, 0.675], [-0.32, 0.61], [-0.37, 0.54], [-0.42, 0.47], [-0.51, 0.43], [-0.63, 0.455], [-0.7, 0.54], [-0.69, 0.65], [-0.6, 0.715], [-0.51, 0.72]], true);
-const ROW = new Path([[-0.285, 0.525], [-0.295, 0.475], [-0.34, 0.445], [-0.4, 0.465], [-0.425, 0.525], [-0.4, 0.585], [-0.345, 0.605], [-0.3, 0.58]], true);
-/** Boats at anchor: position, sail color, heading. The first one goes sailing. */
-const MOORED: [number, number, string, number][] = [
-  [-0.42, 0.7, '#ffffff', SAIL.at(0).turn],
-  [-0.55, 0.575, '#d63fa0', 2.6],
-  [-0.15, 0.7, '#8fd3f4', -0.3],
-  [-0.36, 0.29, '#f39a1f', 0.9],
-];
+/** The boats' way round the lake: along the bay's near shore, up the narrows, round the far end, and back. */
+const SAIL = new Path([[-0.66, 0.665], [-0.55, 0.69], [-0.4, 0.705], [-0.28, 0.695], [-0.24, 0.635], [-0.29, 0.56], [-0.3, 0.48], [-0.245, 0.4], [-0.17, 0.32], [-0.09, 0.225], [0.03, 0.165], [0.16, 0.14], [0.265, 0.09], [0.295, 0.03], [0.23, -0.03], [0.1, -0.055], [-0.08, -0.05], [-0.19, 0], [-0.245, 0.09], [-0.32, 0.19], [-0.395, 0.26], [-0.42, 0.35], [-0.48, 0.425], [-0.58, 0.455], [-0.675, 0.49], [-0.72, 0.565], [-0.715, 0.625]], true);
+/** The colors of their sails. They are spread evenly round the loop, so they never meet. */
+const SAILS = ['#ffffff', '#d63fa0', '#8fd3f4', '#f39a1f'];
+/** Distance per second. A lap takes over two minutes. */
+const SAIL_PACE = 0.021;
+/** Boats are a little larger than life, like the deer. */
+const BOAT = 1.25;
+/** The angler's own small loop in the middle of the bay, inside the other boats' way. It begins halfway along the near side. */
+const ROW = new Path([[-0.52, 0.602], [-0.465, 0.598], [-0.435, 0.572], [-0.465, 0.546], [-0.52, 0.542], [-0.575, 0.546], [-0.605, 0.572], [-0.575, 0.598]], true);
 /** How high the ski lift's cable is, at each pylon from bottom to top. */
 const PYLONS = [0, 1, 2, 3, 4, 5].map((i) => heightAt(0.47 + i * 0.03, -0.09 - i * 0.05) + 0.058);
 /** Lanes for the clouds, clear of the snowy peak, the ski run and the bay: z, size, speed, where they start. */
@@ -253,6 +254,21 @@ const WALK = 0.058;
 /** Cheering crowds are a little larger than life, to be made out from the scoreboard. */
 const CROWD = 1.35;
 const DEER_WALK = 0.045;
+/** Where the deer live: a ring round each clearing, and who grazes there, by size. The first has antlers. */
+const HERDS: { ring: Path; sizes: number[] }[] = [
+  { ring: new Path([[-0.225, -0.615], [-0.165, -0.6], [-0.11, -0.595], [-0.1, -0.64], [-0.13, -0.695], [-0.18, -0.74], [-0.205, -0.68]], true), sizes: [1, 0.9, 0.62] },
+  { ring: new Path([[0.5, -0.665], [0.56, -0.625], [0.63, -0.635], [0.62, -0.69], [0.55, -0.71]], true), sizes: [1, 0.9] },
+];
+/** Places to graze round each ring. No two deer share one, so they never walk into each other. */
+const PLACES = 5;
+const DEER = 1.5;
+/** Woods with birds: from x, to x, from z, to z, and the colors of the pair that lives there. */
+const WOODS: [number, number, number, number, [string, string, string][]][] = [
+  [-0.42, 0.08, -0.84, -0.44, [['#3f7fd0', '#2f66b5', '#1b2f55'], ['#ffffff', '#fbfdff', '#4c5a70']]],
+  [0.62, 0.86, -0.72, -0.25, [['#d9352b', '#b92a24', '#5a1a1a'], ['#e0563a', '#c4452f', '#5a1a1a']]],
+  [0.08, 0.36, 0.3, 0.6, [['#f2c230', '#e0ac1c', '#2b2b2b'], ['#ffffff', '#fbfdff', '#4c5a70']]],
+];
+const BIRD = 0.75;
 
 const X = new THREE.Vector3(1, 0, 0);
 const v1 = new THREE.Vector3();
@@ -271,15 +287,155 @@ function tie(line: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, thick = 0
   line.scale.set(max(0.0001, a.distanceTo(b)), thick, thick);
 }
 
+/** A fishing line: a curve of short threads from the rod to the float. */
+class Line {
+  readonly mesh: THREE.InstancedMesh;
+  private at = new THREE.Vector3();
+  private to = new THREE.Vector3();
+  private bit = new THREE.Object3D();
+  constructor() {
+    const one = thread();
+    this.mesh = new THREE.InstancedMesh(one.geometry, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.95 }), 12);
+    this.mesh.frustumCulled = false;
+  }
+  /** From `a` to `b`, with its middle `bow` higher than a straight line (or lower, below 0). */
+  set(a: THREE.Vector3, b: THREE.Vector3, bow: number, thick: number) {
+    const n = this.mesh.count;
+    const point = (i: number, out: THREE.Vector3) => {
+      out.lerpVectors(a, b, i / n).y += bow * 4 * (i / n) * (1 - i / n);
+      return out;
+    };
+    for (let i = 0; i < n; i++) {
+      tie(this.bit, point(i, this.at), point(i + 1, this.to), thick);
+      this.bit.updateMatrix();
+      this.mesh.setMatrixAt(i, this.bit.matrix);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
+/** One deer that lives here: it grazes at one place for a while, then ambles on to the next. */
+class Grazer {
+  private walker: Walker;
+  private gone = 0;
+  /** Seconds at this place, and on the way to the next. */
+  private stay: number;
+  private way = 0;
+  constructor(private ring: Path, private place: number, private size: number, private lag: number) {
+    this.walker = new Walker(models.deer(size === 1));
+    this.stay = 6 + lag * 5;
+    this.walker.go(ring.at(place / PLACES), 0, 1);
+  }
+  get rig() {
+    return this.walker.rig;
+  }
+  private get next() {
+    return (this.place + 1) % PLACES;
+  }
+  /** Whether it is at a place, or on its way there. */
+  holds(place: number) {
+    return this.place === place || (this.way > 0 && this.next === place);
+  }
+  step(t: number, dt: number, boost: number, others: Grazer[]) {
+    // Not much larger on a phone, or the clearing would be too small for them.
+    const scale = DEER * this.size * min(1.35, boost);
+    const stride = DEER_WALK * scale;
+    this.gone += dt;
+    if (this.way && this.gone > this.stay + this.way) {
+      this.place = this.next;
+      [this.gone, this.way] = [0, 0];
+      this.stay = lerp(10, 24, Math.random());
+    } else if (!this.way && this.gone > this.stay) {
+      if (others.some((o) => o !== this && o.holds(this.next))) this.stay = this.gone + 3;
+      else this.way = this.ring.length / PLACES / stride / 0.7;
+    }
+    const at = this.ring.at((this.place + (this.way ? trip(this.stay, this.stay + this.way, this.gone, 0.8) : 0)) / PLACES);
+    const w = this.walker;
+    w.go(at, dt, stride);
+    this.rig.position.set(at.x, heightAt(at.x, at.z), at.z);
+    this.rig.rotation.set(0, w.turn, 0);
+    this.rig.scale.setScalar(scale);
+    const calm = clamp01(1 - w.speed / stride / 0.25);
+    // Head down most of the time, and up to look round now and then, and before it sets off.
+    const listen = during(0.62, 0.86, (t / 13 + this.lag * 0.37) % 1, 0.05);
+    const down = calm * ease(0.6, 1.8, this.gone) * (1 - ease(this.stay - 1.6, this.stay - 0.6, this.gone)) * (1 - listen);
+    if (down > 0.01) motion.graze(this.rig, t + this.lag * 2.3, down);
+    else motion.deerWalk(this.rig, w.time, min(1, w.speed / stride));
+  }
+}
+
+/** A pair of birds in one of the woods. They sit in the treetops, and every so often move to another tree. */
+class Pair {
+  readonly birds: Rig[];
+  private seats: [THREE.Vector3, THREE.Vector3][];
+  private wait: number;
+  private t = 0;
+  private long = 0;
+  constructor(private trees: THREE.Vector3[], colors: [string, string, string][], first: number) {
+    this.birds = colors.map((c) => models.bird(...c));
+    this.wait = first;
+    this.seats = this.birds.map((_, i) => {
+      const seat = trees[Math.floor(((i + 0.5) / this.birds.length) * trees.length)];
+      return [seat, seat];
+    });
+  }
+  /** Whether there are trees enough to live in. */
+  get ready() {
+    return this.trees.length > this.birds.length;
+  }
+  private leave() {
+    const taken = this.seats.map((s) => s[1]);
+    const lead = taken[0];
+    // Somewhere not too near and not too far, and the other bird close by.
+    const pick = (ok: (p: THREE.Vector3) => boolean) => {
+      const some = this.trees.filter((p) => !taken.includes(p) && ok(p));
+      return some[Math.floor(Math.random() * some.length)];
+    };
+    const next = pick((p) => p.distanceTo(lead) > 0.12 && p.distanceTo(lead) < 0.34) ?? lead;
+    const mate = pick((p) => p !== next && p.distanceTo(next) > 0.035 && p.distanceTo(next) < 0.12) ?? taken[1];
+    this.seats = [[lead, next], [taken[1], mate]];
+    this.t = 0;
+    this.long = 1.2 + max(lead.distanceTo(next), taken[1].distanceTo(mate)) * 9;
+  }
+  step(time: number, dt: number, boost: number) {
+    if (this.long) {
+      this.t += dt;
+      if (this.t > this.long + 0.5) this.long = 0;
+    } else if ((this.wait -= dt) < 0) {
+      this.wait = lerp(9, 20, Math.random());
+      this.leave();
+    }
+    this.birds.forEach((b, i) => {
+      const [from, to] = this.seats[i];
+      const u = this.long ? trip(i * 0.45, this.long + i * 0.45, this.t, 0.6) : 1;
+      b.scale.setScalar(BIRD * boost);
+      const [dx, dz] = [to.x - from.x, to.z - from.z];
+      b.position.lerpVectors(from, to, u);
+      if (from !== to) b.rotation.set(0, -Math.atan2(dz, dx), 0);
+      if (u <= 0 || u >= 1 || from === to) return motion.perch(b, time + i * 3.1);
+      // Up out of the tree, over in a shallow arc to one side, and down onto the next.
+      const arc = sin(PI * u);
+      b.position.y += arc * (0.03 + 0.12 * from.distanceTo(to)) * boost;
+      const side = arc * 0.12;
+      b.position.x -= dz * side;
+      b.position.z += dx * side;
+      motion.flap(b, time + i * 0.4, max(1 - ease(0.15, 0.5, u), ease(0.75, 0.95, u), 0.45 + 0.4 * sin(time * 5)));
+    });
+  }
+}
+
 export class Life {
   readonly root = new THREE.Group();
   private time = 0;
-  private spots = new Marks(puffTexture(), 200);
+  private spots = new Marks(puffTexture(), 320);
   private rings = new Marks(ringTexture(), 40);
   private clouds: { mesh: THREE.Mesh; skin: THREE.MeshBasicMaterial; x: number; z: number; lane: number }[] = [];
-  private boats = MOORED.map(([, , color]) => models.sailboat(color));
+  private boats = SAILS.map((color) => models.sailboat(color));
   private rowboat = models.rowboat();
   private angler = models.person('#f2b134', '#ecd9a0', 'sunhat');
+  private fishing = this.makeFishing();
+  private herds = HERDS.map(({ ring, sizes }, h) => sizes.map((size, i) => new Grazer(ring, [0, 2, 4][i], size, h * 3 + i)));
+  private flocks: Pair[];
   private cabins = [0, 1, 2, 3].map(() => models.cabin());
   private smoke = 0;
   private glint = 0;
@@ -292,11 +448,12 @@ export class Life {
   private crowd: Crowd | null = null;
   private clock: Record<string, number> = {};
 
-  constructor() {
-    this.root.add(this.spots.mesh, this.rings.mesh, ...this.boats, this.rowboat, ...this.cabins);
+  /** `perches` are the tops of the trees. */
+  constructor(perches: THREE.Vector3[]) {
+    this.flocks = WOODS.map(([a, b, c, d, colors], i) => new Pair(perches.filter((p) => p.x > a && p.x < b && p.z > c && p.z < d), colors, 4 + i * 5)).filter((f) => f.ready);
+    this.root.add(this.spots.mesh, this.rings.mesh, ...this.boats, this.rowboat, this.angler, ...this.fishing.actors, ...this.herds.flat().map((d) => d.rig), ...this.flocks.flatMap((f) => f.birds), ...this.cabins);
     this.makeClouds();
-    motion.rowing(this.rowboat, this.angler, 0, 0); // oars in
-    this.moments = { sail: this.sail(), fishing: this.fishing(), skiers: this.skiers(), hikers: this.hikers(), birds: this.birds(), balloon: this.balloon(), tractor: this.tractor(), dolphins: this.dolphins(), kite: this.kite(), deer: this.deer() };
+    this.moments = { skiers: this.skiers(), hikers: this.hikers(), birds: this.birds(), balloon: this.balloon(), tractor: this.tractor(), dolphins: this.dolphins(), kite: this.kite() };
     for (const m of Object.values(this.moments))
       for (const a of m.actors) {
         a.visible = false;
@@ -335,7 +492,6 @@ export class Life {
   }
   private end() {
     if (this.now) for (const a of this.moments[this.now.name].actors) a.visible = false;
-    if (this.playing === 'fishing') motion.rowing(this.rowboat, this.angler, 0, 0);
     this.now = null;
     this.wait = lerp(GAP[0], GAP[1], Math.random());
   }
@@ -345,7 +501,10 @@ export class Life {
     this.time += dt;
     this.stepClouds(dt, near);
     this.crowd?.step(this.time);
-    this.stepBoats();
+    this.stepBoats(dt);
+    this.fishing.run(this.time, dt);
+    for (const herd of this.herds) for (const d of herd) d.step(this.time, dt, this.boost, herd);
+    for (const f of this.flocks) f.step(this.time, dt, this.boost);
     this.stepLift();
     if ((this.smoke -= dt) < 0) {
       this.smoke = 0.9;
@@ -441,22 +600,106 @@ export class Life {
       c.skin.opacity = 0.8 * there;
     }
   }
-  private stepBoats() {
-    this.boats.forEach((b, i) => {
-      if (i === 0 && this.playing === 'sail') return;
-      const [x, z, , turn] = MOORED[i];
-      this.moor(b, x, z, turn, i * 2.1);
-      motion.sailing(b, this.time + i * 2.1, 0);
-    });
-    if (this.playing === 'fishing') return;
-    const p = ROW.at(0);
-    this.put(this.rowboat, p.x, LEVEL + sin(this.time * 1.2) * 0.0007, p.z, p.turn);
+  /** How far round the lake a boat is, 0 to 1. */
+  private lap(i: number) {
+    return ((this.time * SAIL_PACE) / SAIL.length + i / SAILS.length + 0.02) % 1;
   }
-  /** At anchor, swinging slowly. `free` 1 is under way. */
-  private moor(b: Rig, x: number, z: number, turn: number, lag = 0, free = 0) {
-    const t = this.time + lag;
-    this.put(b, x, LEVEL + sin(t * 1.3) * 0.0012, z, turn + sin(t * 0.35) * 0.18 * (1 - free));
-    b.rotation.x = sin(t * 1.1) * 0.05 * (1 - free);
+  private stepBoats(dt: number) {
+    const big = this.boost * BOAT;
+    const foam = this.every('wake', 0.3, dt);
+    this.boats.forEach((b, i) => {
+      const t = this.time + i * 2.1;
+      const p = SAIL.at(this.lap(i));
+      this.put(b, p.x, LEVEL + sin(t * 1.3) * 0.0012, p.z, p.turn + sin(t * 0.35) * 0.05, BOAT);
+      // Heeling away from the wind, which blows from the left.
+      b.rotation.x = sin(t * 1.1) * 0.035 + 0.14 * sin(p.turn);
+      motion.sailing(b, t, 0.85);
+      if (foam) this.wake(p, 0.022 * big, 0.006 * big, 0.3);
+    });
+  }
+  /**
+   * Someone in a rowboat, going round a small loop in the bay. They row a little, then drift and fish: one cast that
+   * brings nothing, and another that lands a fish. Then they row on.
+   */
+  private makeFishing() {
+    const { angler, rowboat } = this;
+    const [rod, fish, line] = [models.rod(), models.fish(), new Line()];
+    const k = new Kit('#ffffff');
+    k.ball(0.0042, '#ff4b3a', 0, 0.001, 0, 0.3);
+    k.ball(0.0028, '#ffffff', 0, 0.004, 0, 0.2);
+    const float = new THREE.Mesh(k.merge(), material);
+    /** Rod out, first cast, reeling in, second cast, the bite, the catch, rod away, and rowing until the end. */
+    const [out, one, reel, two, bite, land, away, long] = [0.4, 2.2, 13, 16.5, 27, 28.4, 31, 43];
+    /** From the flick of the rod until the float lands. */
+    const FLY = 1.1;
+    const [tip, dip, end] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const run = (time: number, dt: number) => {
+      const t = time % long;
+      const B = min(1.9, this.boost * BOAT);
+      // Each turn covers half the loop: a slow drift along one side while fishing, then the oars round the end.
+      const half = Math.floor(time / long) % 2;
+      const u = -0.09 + 0.16 * (min(t, away) / away) + 0.34 * trip(away + 0.6, long, max(t, away + 0.6), 2);
+      const p = ROW.at((u + half / 2 + 1) % 1);
+      const bob = LEVEL + sin(time * 1.7) * 0.001;
+      const tug = during(bite, land, t, 0.25);
+      this.put(rowboat, p.x, bob, p.z, p.turn, B, 1);
+      rowboat.rotation.x = sin(time * 1.4) * 0.03 + tug * sin(t * 19) * 0.03;
+      const [c, s] = [cos(p.turn), -sin(p.turn)];
+      // They sit just ahead of the oars and look back over the stern, as rowers do.
+      const [sx, sz] = [p.x + c * 0.0145 * B, p.z + s * 0.0145 * B];
+      this.put(angler, sx, bob, sz, p.turn + PI, B, 1);
+      const oars = during(away, long, t, 0.7);
+      motion.rowing(rowboat, angler, time, oars);
+      if (oars > 0.8 && this.every('stroke', 1.7, dt)) for (const k of [-1, 1]) this.ripple(p.x - s * k * 0.034 * B, p.z + c * k * 0.034 * B, 0.003, 0.011, 1.3, 0.45);
+
+      const hold = during(out, away, t, 0.5);
+      this.put(rod, sx - c * 0.0125 * B, bob + 0.0165 * B, sz - s * 0.0125 * B, p.turn + PI, hold * B, 1);
+      const cast = t < reel + 2 ? one : two;
+      const fly = clamp01((t - cast) / FLY);
+      const leap = clamp01((t - land) / 1.1);
+      const hooked = leap > 0 && leap < 1;
+      const wound = t < reel + 2 ? ease(reel, reel + 1.8, t) : 0;
+      const lit = t > out + 0.5 && t < land;
+      line.mesh.visible = float.visible = fish.visible = false;
+      if (hold < 0.01) return;
+
+      // The rod swings up and back, then flicks forward, and the line sails out over the water to where the float lands.
+      const wind = ease(cast - 1.1, cast - 0.15, t) * (1 - ease(cast, cast + 0.25, t));
+      const lift = max(wind, 0.5 * during(reel, reel + 2, t, 0.5), ease(bite + 0.3, land, t) * (1 - ease(land + 1.1, away - 0.8, t)));
+      const a = motion.angle(angler, rod, t, lift, tug);
+      const reach = (0.0125 + 0.045 * cos(a)) * B;
+      tip.set(sx - c * reach, bob + (0.0165 + 0.045 * sin(a)) * B, sz - s * reach);
+      const far = 0.065 * B + 0.035;
+      const nibble = t > bite - 1.6 ? abs(sin(t * 9)) * 0.003 * during(bite - 1.6, bite + 0.6, t, 0.2) : 0;
+      // Before the cast it hangs from the rod, swinging back with it. Reeled in, it comes home over the water.
+      const hang = 0.022 * B;
+      const back = sin(ease(cast - 1.1, cast - 0.2, t) * PI * 0.5) * 0.03 * B;
+      v1.set(tip.x + c * back, tip.y - hang * (1 - 0.7 * wind), tip.z + s * back);
+      v2.set(sx - c * far, LEVEL + 0.0015 - nibble, sz - s * far);
+      const gone = fly * (1 - wound);
+      dip.lerpVectors(v1, v2, fly < 1 ? 1 - (1 - fly) ** 1.6 : gone);
+      if (fly > 0 && fly < 1) dip.y += sin(PI * fly) * 0.045 * B;
+      if (tug > 0) dip.x += sin(t * 8) * 0.004 * tug;
+      if (lit) this.put(float, dip.x, dip.y, dip.z, 0, B * 0.8, 1);
+      if (hooked) {
+        // The fish leaps out where the float was, and lands in the boat.
+        end.set(lerp(v2.x, p.x, leap), LEVEL + 0.006 * leap + sin(PI * leap) * 0.05 * B, lerp(v2.z, p.z, leap));
+        this.put(fish, end.x, end.y, end.z, p.turn, 1.1 * B, 1);
+        fish.rotation.z = lerp(1.1, -1.1, leap);
+        motion.swim(fish, t, 1 - 2 * leap);
+      }
+      if (lit || hooked) {
+        // In the air it bows up in a loop. On the water it hangs a little slack, and is taut with a fish on.
+        const bow = fly > 0 && fly < 1 ? sin(PI * fly) * 0.024 * B : -0.007 * B * gone * (1 - tug);
+        line.mesh.visible = true;
+        line.set(tip, hooked ? end : dip, hooked ? 0 : bow, 0.0011 * B);
+      }
+      const floating = fly >= 1 && !wound;
+      if (floating && t < cast + FLY + 0.3 && this.every('plop', 0.35, dt)) this.ripple(dip.x, dip.z, 0.004, 0.024, 1.5, 0.85);
+      if (floating && t < bite - 1.6 && this.every('float', 2.6, dt)) this.ripple(dip.x, dip.z, 0.003, 0.01, 1.8, 0.5);
+      if (t > bite - 1.6 && t < land + 0.2 && this.every('bite', 0.45, dt)) this.ripple(v2.x, v2.z, 0.004, 0.024, 1.3, 0.8);
+    };
+    return { actors: [rod, float, fish, line.mesh], run };
   }
   private stepLift() {
     this.cabins.forEach((c, i) => {
@@ -472,103 +715,6 @@ export class Life {
   }
 
   // ---------------------------------------------------------------- moments
-  /** The white sailboat slips its mooring, goes round the bay between the others, and comes home. */
-  private sail(): Moment {
-    const long = 27;
-    return {
-      long,
-      actors: [],
-      run: (t, dt) => {
-        const [boat, p] = [this.boats[0], SAIL.at(trip(0.5, long - 0.5, t, 4))];
-        const go = during(0.5, long, t, 4);
-        this.moor(boat, p.x, p.z, p.turn, 0, go);
-        // Heeling away from the wind, which blows from the left.
-        boat.rotation.x += 0.2 * go * sin(p.turn);
-        motion.sailing(boat, this.time, go);
-        if (go > 0.4 && this.every('wake', 0.16, dt)) this.wake(p, 0.022 * this.boost, 0.006 * this.boost, 0.55 * go);
-      },
-    };
-  }
-
-  /** Someone comes down to the rowboat, rows out, casts a line, waits, lands a fish, and takes it home. */
-  private fishing(): Moment {
-    const { angler } = this;
-    const w = new Walker(angler);
-    const [rod, fish, line] = [models.rod(), models.fish(), thread()];
-    const k = new Kit('#ffffff');
-    k.ball(0.0042, '#ff4b3a', 0, 0.001, 0, 0.3);
-    k.ball(0.0028, '#ffffff', 0, 0.004, 0, 0.2);
-    const float = new THREE.Mesh(k.merge(), material);
-    const [out, home] = [new Path([[-0.16, 0.515], [-0.2, 0.535], [-0.248, 0.525]]), new Path([[-0.248, 0.525], [-0.2, 0.535], [-0.16, 0.515]])];
-    // Down to the boat, aboard, there, the cast, the bite, the catch, rowing back, ashore, away.
-    const [walk, aboard, there, cast, bite, land, back, shore, off, long] = [2.3, 2.9, 8.8, 9.8, 17, 18.2, 19.8, 25.8, 26.4, 28.7];
-    /** How far round the loop they fish. */
-    const STOP = 0.58;
-    const [tip, dip, end] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-    return {
-      long,
-      actors: [angler, rod, line, float, fish],
-      run: (t, dt) => {
-        const B = this.boost;
-        const p = ROW.at(t < back ? STOP * trip(aboard + 0.2, there, t, 1.2) : STOP + (1 - STOP) * trip(back, shore - 0.2, t, 1.2));
-        const bob = LEVEL + sin(this.time * 1.7) * 0.001;
-        const tug = during(bite, land, t, 0.25);
-        this.put(this.rowboat, p.x, bob, p.z, p.turn);
-        this.rowboat.rotation.x = sin(this.time * 1.4) * 0.03 + tug * sin(t * 19) * 0.03;
-        const [c, s] = [cos(p.turn), -sin(p.turn)];
-        // They sit just ahead of the oars and look back over the stern, as rowers do.
-        const [sx, sz] = [p.x + c * 0.0145 * B, p.z + s * 0.0145 * B];
-        if (t < walk || t > off) {
-          const u = t < walk ? trip(0, walk, t, 0.5) : trip(off, long, t, 0.5);
-          motion.rowing(this.rowboat, angler, 0, 0);
-          this.walk(w, (t < walk ? out : home).at(u), dt, during(0, long, t, 0.4));
-        } else {
-          // One hop from the sand to the seat, turning round on the way, and later back again.
-          const hop = t < there ? clamp01((t - walk) / (aboard - walk)) : 1 - clamp01((t - shore) / (off - shore));
-          const foot = out.at(1);
-          const y = lerp(heightAt(foot.x, foot.z), bob, hop) + sin(PI * hop) * 0.02 * B;
-          const seat = p.turn + PI;
-          const from = t < there ? w.turn : home.at(0).turn;
-          this.put(angler, lerp(foot.x, sx, hop), y, lerp(foot.z, sz, hop), from + between(from, seat) * hop);
-          const oars = t < back ? during(aboard, there, t, 0.7) : during(back - 0.2, shore, t, 0.7);
-          motion.rowing(this.rowboat, angler, this.time, oars);
-          if (hop < 1) motion.walk(angler, w.time, 0.4);
-          if (oars > 0.8 && this.every('stroke', 1.7, dt)) for (const k of [-1, 1]) this.ripple(p.x - s * k * 0.034 * B, p.z + c * k * 0.034 * B, 0.003, 0.011, 1.3, 0.45);
-          if (t > off - 0.1) w.turn = home.at(0).turn;
-        }
-
-        // Rod up, a flick forward, and the line runs out to the float.
-        const hold = during(there, back - 0.1, t, 0.5);
-        this.put(rod, sx - c * 0.0125 * B, bob + 0.0165 * B, sz - s * 0.0125 * B, p.turn + PI, hold);
-        const lit = t > cast + 0.15 && t < bite + 0.6;
-        const leap = clamp01((t - bite - 0.6) / (land - bite - 0.6));
-        const hooked = leap > 0 && leap < 1;
-        if (hold > 0.01) {
-          const lift = ease(there + 0.3, cast - 0.1, t) * (1 - ease(cast, cast + 0.3, t)) + ease(bite + 0.3, land - 0.2, t) * (1 - ease(land + 0.4, back - 0.4, t));
-          const a = motion.angle(angler, rod, t, lift, tug);
-          const reach = (0.0125 + 0.045 * cos(a)) * B;
-          tip.set(sx - c * reach, bob + (0.0165 + 0.045 * sin(a)) * B, sz - s * reach);
-          const far = lerp(0.06 * B, 0.075 * B + 0.03, ease(cast + 0.1, cast + 0.75, t));
-          const nibble = t > bite - 1.6 ? abs(sin(t * 9)) * 0.003 * during(bite - 1.6, bite + 0.6, t, 0.2) : 0;
-          dip.set(sx - c * far, LEVEL + 0.0015 - nibble + (t < cast + 0.75 ? 0.05 * sin(PI * clamp01((t - cast - 0.1) / 0.65)) : 0), sz - s * far);
-          if (tug > 0) dip.x += sin(t * 8) * 0.004 * tug;
-        }
-        this.put(float, dip.x, dip.y, dip.z, 0, lit ? 1 : 0);
-        // The fish leaps out where the float was, and lands in the boat.
-        end.set(lerp(dip.x, p.x, leap), LEVEL + 0.006 * leap + sin(PI * leap) * 0.05 * B, lerp(dip.z, p.z, leap));
-        this.put(fish, end.x, end.y, end.z, p.turn, hooked ? 1.1 : 0);
-        if (hooked) {
-          fish.rotation.z = lerp(1.1, -1.1, leap);
-          motion.swim(fish, t, 1 - 2 * leap);
-        }
-        line.visible = lit || hooked;
-        if (line.visible) tie(line, tip, lit ? dip : end, 0.0008 * B);
-        if (t > cast + 0.8 && t < bite - 1.6 && this.every('float', 2.4, dt)) this.ripple(dip.x, dip.z, 0.003, 0.01, 1.8, 0.5);
-        if (t > bite - 1.6 && t < bite + 0.8 && this.every('bite', 0.45, dt)) this.ripple(dip.x, dip.z, 0.004, 0.024, 1.3, 0.8);
-      },
-    };
-  }
-
   /** Two skiers leave the top of the lift, carve down the far side of the mountain, and glide in among the pines. */
   private skiers(): Moment {
     const pair = [models.person('#ff4d6d', '#ffffff', 'skis'), models.person('#1fa2ff', '#ffd23f', 'skis')];
@@ -701,21 +847,28 @@ export class Life {
     };
   }
 
-  /** Two dolphins come through the bay in long, low leaps. */
+  /** Two dolphins come through the bay in long, low leaps, in the gap between two of the boats. */
   private dolphins(): Moment {
     const pair = [models.dolphin(), models.dolphin()];
-    const path = new Path([[-0.64, 0.49], [-0.54, 0.475], [-0.46, 0.51], [-0.405, 0.57], [-0.35, 0.622], [-0.265, 0.645]]);
+    /** Where on the boats' loop they come up, and how far they get. */
+    let start = 0;
+    const FAR = 0.13;
     const [HOPS, HOP] = [4, 1.75];
     return {
       long: HOPS * HOP + 1.6,
       actors: pair,
-      run: (t) =>
+      run: (t, dt) => {
+        if (!dt) {
+          // They follow the boat that has most recently come out into the bay, and stop short of it.
+          const ahead = SAILS.map((_, i) => (this.lap(i) + 1 - 0.2) % 1).sort((a, b) => a - b)[0] + 0.2;
+          start = ahead - FAR - 0.03;
+        }
         pair.forEach((d, i) => {
           const s = max(0, t - 0.4 - i * 0.6);
           const n = Math.floor(s / HOP);
           const f = (s / HOP - n) / 0.6; // out of the water for the first part of each hop
           const air = s > 0 && n < HOPS && f < 1;
-          const p = path.at((n + min(1, f) * 0.6 + max(0, f - 1) * 0.6) / HOPS);
+          const p = SAIL.at((start + (FAR * (n + min(1, f) * 0.6 + max(0, f - 1) * 0.6)) / HOPS + 1) % 1);
           const off = (i - 0.5) * 0.045;
           const [x, z] = [p.x + sin(p.turn) * off, p.z + cos(p.turn) * off];
           this.put(d, x, LEVEL - 0.012 * this.boost + sin(PI * clamp01(f)) * 0.045 * this.boost, z, p.turn, air ? 1 : 0);
@@ -728,7 +881,8 @@ export class Life {
               this.ripple(ax, az, 0.005, 0.026, 1.6, 0.7);
               this.spots.add(ax, az, 0.008, '#ffffff', 0.7, { y: LEVEL + 0.005, grow: 0.014, alpha: 0.65 });
             }
-        }),
+        });
+      },
     };
   }
 
@@ -768,36 +922,6 @@ export class Life {
       },
     };
   }
-
-  /** A deer and her fawn step out of the woods, graze, take fright, and bound away. */
-  private deer(): Moment {
-    const ways: [Path, Path][] = [
-      [new Path([[-0.232, -0.6], [-0.19, -0.632], [-0.14, -0.62], [-0.112, -0.592]]), new Path([[-0.112, -0.592], [-0.1, -0.64], [-0.13, -0.705], [-0.18, -0.745], [-0.225, -0.758]])],
-      [new Path([[-0.232, -0.6], [-0.205, -0.642], [-0.165, -0.66], [-0.142, -0.64]]), new Path([[-0.142, -0.64], [-0.135, -0.68], [-0.165, -0.725], [-0.225, -0.758]])],
-    ];
-    const pair = [new Walker(models.deer(true)), new Walker(models.deer(false))];
-    const [stop, flee, long] = [4.5, 14, 16.6];
-    return {
-      long,
-      actors: pair.map((d) => d.rig),
-      run: (t, dt) =>
-        pair.forEach((d, i) => {
-          const scale = i ? 0.68 : 1;
-          const [lag, gone] = [i * 0.9, flee + i * 0.35];
-          const [inn, out] = ways[i];
-          const p = t < flee ? inn.at(trip(lag, stop + lag, t, 1)) : out.at(trip(gone, long, t, 0.5));
-          const stride = DEER_WALK * this.boost * scale;
-          d.go(p, dt, stride);
-          this.put(d.rig, p.x, heightAt(p.x, p.z), p.z, d.turn, during(lag, long, t, 0.4) * scale);
-          if (!d.rig.visible) return;
-          const pace = t < flee ? min(1, d.speed / stride) : 2 * ease(0, 2, d.speed / stride);
-          // Heads down to graze, now and then up to look, and at a sound both up at once.
-          const down = during(stop + 0.5 + i * 0.8, flee - 1.1 - i * 0.15, t, 0.8) * (1 - during(8.6 + i * 1.6, 10.2 + i * 1.6, t, 0.5));
-          if (down > 0) motion.graze(d.rig, t + i * 2.3, down);
-          else motion.deerWalk(d.rig, d.time, pace);
-        }),
-    };
-  }
 }
 /** How sharply a path bends at `u`, -1 to 1: positive to the right. */
 function bank(path: Path, u: number) {
@@ -811,7 +935,7 @@ function inWater(x: number, z: number, room: number) {
 
 /** Draws life on a canvas of its own, over the picture of the landscape and under the board's tiles. */
 export class LifeLayer {
-  readonly life = new Life();
+  readonly life: Life;
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private sun = new THREE.DirectionalLight('#ffffff', 2.4);
@@ -823,8 +947,9 @@ export class LifeLayer {
   private slow = { frames: 0, time: 0 };
   private shown = true;
 
-  /** `lake` gets moving light, `terrain` catches shadows, and `whole` (the terrain with its trees) hides what is behind it. */
-  constructor(canvas: HTMLCanvasElement, terrain: THREE.BufferGeometry, whole: THREE.BufferGeometry, lake: THREE.BufferGeometry) {
+  /** `lake` gets moving light, `terrain` catches shadows, and `whole` (the terrain with its trees) hides what is behind it. Birds sit on `perches`. */
+  constructor(canvas: HTMLCanvasElement, terrain: THREE.BufferGeometry, whole: THREE.BufferGeometry, lake: THREE.BufferGeometry, perches: THREE.Vector3[]) {
+    this.life = new Life(perches);
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
     this.renderer.shadowMap.enabled = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;

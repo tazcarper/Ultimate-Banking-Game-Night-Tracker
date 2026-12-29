@@ -356,6 +356,12 @@ function skin() {
 }
 
 /** The plants as one mesh per kind, and `stand`: a few triangles for each, to hide things behind. */
+/** How far a plant's shape, 1 high, is stretched. */
+const tallness = (p: Plant) => p.size * (0.9 + ((p.turn * 13) % 1) * 0.25);
+/** Where a bird can sit: the top of every tree with a crown. */
+export function treetops(plants: Plant[]): THREE.Vector3[] {
+  return plants.filter((p) => p.type === 'leafy' || p.type === 'pine').map((p) => new THREE.Vector3(p.x, p.y - p.size * 0.03 + tallness(p) * 0.97, p.z));
+}
 export function grow(plants: Plant[]): { meshes: THREE.InstancedMesh[]; stand: THREE.BufferGeometry } {
   const [m, q, up, at, size, c] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Vector3(0, 1, 0), new THREE.Vector3(), new THREE.Vector3(), new THREE.Color()];
   const meshes: THREE.InstancedMesh[] = [];
@@ -369,7 +375,7 @@ export function grow(plants: Plant[]): { meshes: THREE.InstancedMesh[]; stand: T
       mesh.name = type;
       list.forEach((p, i) => {
         const wide = 0.88 + ((p.turn * 7) % 1) * 0.24;
-        m.compose(at.set(p.x, p.y - p.size * 0.03, p.z), q.setFromAxisAngle(up, p.turn), size.set(p.size * wide, p.size * (0.9 + ((p.turn * 13) % 1) * 0.25), p.size * wide));
+        m.compose(at.set(p.x, p.y - p.size * 0.03, p.z), q.setFromAxisAngle(up, p.turn), size.set(p.size * wide, tallness(p), p.size * wide));
         mesh.setMatrixAt(i, m);
         mesh.setColorAt(i, c.set(p.color).multiplyScalar(p.tone));
         if (type !== 'leafy' && type !== 'pine') return;

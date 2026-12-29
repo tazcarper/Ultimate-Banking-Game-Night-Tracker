@@ -482,7 +482,7 @@ export class BoardScene {
   enliven(canvas: HTMLCanvasElement, inner: number): HTMLCanvasElement | null {
     if (!this.landscape || !this.view) return null;
     try {
-      this.alive ??= new LifeLayer(canvas, this.landscape.userData.terrain, this.landscape.userData.whole, this.landscape.userData.lake);
+      this.alive ??= new LifeLayer(canvas, this.landscape.userData.terrain, this.landscape.userData.whole, this.landscape.userData.lake, this.landscape.userData.perches);
     } catch {
       return null; // no second WebGL context: the landscape simply holds still
     }

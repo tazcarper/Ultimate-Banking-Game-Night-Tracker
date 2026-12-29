@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Kit, material } from './hoods';
 import { GroundPaint } from './land-paint';
-import { grow, type Plant } from './land-plants';
+import { grow, treetops, type Plant } from './land-plants';
 
 /**
  * The landscape filling the middle of the board. Each region belongs to the neighborhood on its
@@ -213,7 +213,8 @@ const PATHS: [number, number][][] = [
   [[-0.232, -0.6], [-0.19, -0.632], [-0.14, -0.62], [-0.112, -0.592], [-0.1, -0.64], [-0.13, -0.705], [-0.18, -0.745], [-0.225, -0.758]],
   [[-0.698, 0.15], [-0.65, 0.105], [-0.605, 0.085], [-0.575, 0.11], [-0.585, 0.142], [-0.64, 0.14]],
   [[0.033, 0.495], [0.01, 0.535], [-0.06, 0.54], [-0.1, 0.51], [-0.095, 0.47], [-0.03, 0.455]],
-  [[-0.16, 0.515], [-0.2, 0.535], [-0.248, 0.525]],
+  // Where the deer graze by the pines.
+  [[0.5, -0.665], [0.56, -0.625], [0.63, -0.635], [0.62, -0.69], [0.55, -0.71], [0.5, -0.665]],
   [[0.38, 0.52], [0.38, 0.58]],
   [[0, 0.665], [0, 0.63]],
   [[0.43, 0.612], [0.35, 0.645], [0.3, 0.64]],
@@ -402,7 +403,7 @@ function towers(): THREE.BufferGeometry {
 
 /** The landscape, 2 units across, and simpler shapes of it for life.ts to hide things behind and cast shadows on. */
 export interface Land extends THREE.Group {
-  userData: { terrain: THREE.BufferGeometry; whole: THREE.BufferGeometry; lake: THREE.BufferGeometry; dispose: () => void };
+  userData: { terrain: THREE.BufferGeometry; whole: THREE.BufferGeometry; lake: THREE.BufferGeometry; perches: THREE.Vector3[]; dispose: () => void };
 }
 /** `light` is for small boards: fewer trees and larger triangles, which don't show at that size, so a phone keeps up. */
 export function landModel(renderer: THREE.WebGLRenderer, light = false): Land {
@@ -452,5 +453,5 @@ export function* landInSteps(renderer: THREE.WebGLRenderer, light: boolean): Gen
     for (const g of [ground, built, tall, terrainLite, lake, whole, stand, ...meshes.map((m) => m.geometry)]) g.dispose();
     meshes.forEach((m) => m.dispose());
   };
-  return Object.assign(root, { userData: { terrain: terrainLite, whole, lake, dispose } });
+  return Object.assign(root, { userData: { terrain: terrainLite, whole, lake, perches: treetops(plants), dispose } });
 }
