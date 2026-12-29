@@ -248,18 +248,19 @@ export function dolphin(): Rig {
   return r;
 }
 
-export function bird(): Rig {
+/** A gull, unless other colors are given for its body and wings. */
+export function bird(coat = '#ffffff', wing = '#fbfdff', tip = '#4c5a70'): Rig {
   const r = rig();
   part(r, 'body', [0, 0, 0], (k) => {
-    k.ball(0.0038, '#ffffff', 0, 0, 0, 0.1).scale.set(2.1, 0.85, 0.85);
-    k.ball(0.003, '#ffffff', 0.0072, 0.0012, 0, 0.1);
+    k.ball(0.0038, coat, 0, 0, 0, 0.1).scale.set(2.1, 0.85, 0.85);
+    k.ball(0.003, coat, 0.0072, 0.0012, 0, 0.1);
     k.cone(0.0013, 0.004, '#ffa62b', 0.0112, -0.001, 0).rotation.z = -Math.PI / 2;
-    k.add(sheet([[-0.005, 0.0015], [-0.005, -0.0015], [-0.013, -0.004], [-0.0115, 0], [-0.013, 0.004]]), '#e8eef6', 0, 0, 0);
+    k.add(sheet([[-0.005, 0.0015], [-0.005, -0.0015], [-0.013, -0.004], [-0.0115, 0], [-0.013, 0.004]]), coat === '#ffffff' ? '#e8eef6' : tip, 0, 0, 0);
   });
   for (const [side, s] of [['L', -1], ['R', 1]] as const)
     part(r, `wing${side}`, [0.001, 0.0012, s * 0.0018], (k) => {
-      k.add(sheet([[0.0045, 0], [0.0062, s * 0.009], [0.001, s * 0.0185], [-0.0035, s * 0.0095], [-0.0045, 0]], 0.001), '#fbfdff', 0, 0, 0, 0.1);
-      k.add(sheet([[0.001, s * 0.0185], [0.0035, s * 0.0136], [-0.0014, s * 0.0138], [-0.0055, s * 0.0235]], 0.0012), '#4c5a70', 0, 0, 0);
+      k.add(sheet([[0.0045, 0], [0.0062, s * 0.009], [0.001, s * 0.0185], [-0.0035, s * 0.0095], [-0.0045, 0]], 0.001), wing, 0, 0, 0, 0.1);
+      k.add(sheet([[0.001, s * 0.0185], [0.0035, s * 0.0136], [-0.0014, s * 0.0138], [-0.0055, s * 0.0235]], 0.0012), tip, 0, 0, 0);
     }, 'body');
   return r;
 }

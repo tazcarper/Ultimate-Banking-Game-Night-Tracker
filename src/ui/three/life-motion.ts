@@ -381,6 +381,17 @@ export function flap(r: Rig, t: number, power: number) {
   for (const w of [r.parts.wingL, r.parts.wingR]) w.scale.z *= 1 - 0.28 * rising;
 }
 
+/** Sitting in a treetop with folded wings: looking about, and a shuffle of the feathers now and then. */
+export function perch(r: Rig, t: number) {
+  const look = blip(t, 2.7, 0.3) - blip(t + 1.1, 3.9, 0.3);
+  const fluff = blip(t, 8.3, 0.08);
+  main(r, 'body', 0, 0.9 * look, 0.45 - 0.35 * blip(t + 2, 4.7, 0.12), 0, 0.0035, 0);
+  for (const [side, s] of [['L', 1], ['R', -1]] as const) {
+    attach(r, 'body', `wing${side}`, s * (-0.25 + 0.5 * fluff), s * (1.3 - 0.3 * fluff), 0, 0, 0, 0, false, 'YXZ');
+    r.parts[`wing${side}`].scale.z *= 0.6;
+  }
+}
+
 interface Beast { dy: number; pitch: number; roll: number; neck: number; look: number; tail: number; wag: number; FL: number; FR: number; BL: number; BR: number; upFL: number; upFR: number; upBL: number; upBR: number }
 const blend = (a: Beast, b: Beast, k: number): Beast => {
   const out = { ...a };
