@@ -9,6 +9,7 @@ import { landInSteps, landModel, type Land } from './land';
 import { Intro, Island } from './intro';
 import { LifeLayer } from './life';
 import { Fireworks, type Party } from './celebrate';
+import { Signs } from './signs';
 import { foldGear, houseModel, jailModel, puffTexture, tokenModel } from './models';
 
 /**
@@ -151,6 +152,8 @@ const TAKEOFF = 600;
 /** The padlock sits in the middle of the Jail square (offset so lock + shackle are centred). */
 const LOCK_Z = -0.1;
 const JAIL_DRIVE = 950;
+/** The jail's place among the corner buildings. */
+const JAIL_CORNER = 1;
 /** Unwrap `to` so that it is the closest angle (deg) to `from`. */
 const near = (from: number, to: number) => from + ((((to - from) % 360) + 540) % 360) - 180;
 
@@ -243,6 +246,7 @@ export class BoardScene {
   /** People, boats and clouds in the landscape. */
   private alive: LifeLayer | null = null;
   private corners: THREE.Mesh[] = [];
+  private signs = new Signs();
   private hoodHome = new Map<number, { x: number; z: number; sx: number; sy: number; sz: number }>();
   private sliding = false;
   /** Copies of the building material at lower opacities, for tiles that are out of play. */
@@ -267,7 +271,10 @@ export class BoardScene {
   private last = performance.now();
   private now = 0;
   onStep: () => void = () => {};
-  onSound?: (s: 'honk' | 'horn' | 'clank' | 'click' | 'screech') => void;
+  onSound?: (s: 'honk' | 'horn' | 'clank' | 'click' | 'screech' | 'pop') => void;
+  private cornerSize = 1;
+  /** How far the jail building has grown, 0 to 1. */
+  private jailUp = 0;
   private jailRig: { g: THREE.Group; mode: 'enter' | 'locked' | 'exit' | 'gone'; start: number; again: boolean; marks: Set<string> } | null = null;
   /** Called every few frames to pick up layout changes the app didn't re-render for. */
   provider?: () => TokenInfo[];
@@ -302,12 +309,17 @@ export class BoardScene {
     rim.position.set(600, 400, 600);
     this.scene.add(rim);
 
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: SHADE }));
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: SHADE, depthWrite: false }));
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.receiveShadow = true;
     this.scene.add(this.ground);
 
     this.loop = this.loop.bind(this);
+    this.scene.add(this.signs.root);
+    this.signs.onPop = (x, z, size) => {
+      this.onSound?.('pop');
+      this.puff(x, size * 0.3, z, { n: 8, ring: true, size: size * 0.22, spread: size * 1.6, up: 5, life: 0.5, opacity: 0.8 });
+    };
     this.raf = requestAnimationFrame(this.loop);
   }
 
@@ -379,6 +391,7 @@ export class BoardScene {
     this.scenery?.dispose();
     this.island?.dispose();
     this.party?.show.dispose();
+    this.signs.dispose();
     this.renderer.dispose();
   }
 
@@ -475,6 +488,7 @@ export class BoardScene {
 
   /** Put every neighborhood on its lot. Models are built once and moved when the board resizes. */
   setHoods(lots: Lot[]) {
+    this.signs.resize(this.w);
     for (const l of lots) {
       const m = this.hood(l.space, l.deed);
       m.position.set(this.wx(l.x), 0, this.wz(l.y));
@@ -497,6 +511,7 @@ export class BoardScene {
 
   /** The buildings on the four corner squares. `reach` is their distance from the middle, both ways. */
   setCorners(reach: number, size: number) {
+    this.cornerSize = size;
     if (!this.corners.length) this.addCorners();
     this.corners.forEach((m, side) => {
       const turn = -side * 90 * D2R;
@@ -515,6 +530,11 @@ export class BoardScene {
     });
   }
 
+  /** Put a For Sale sign on these spaces and no others: after `delay` ms, or at once without it. */
+  setForSale(spaces: Set<number>, delay?: number) {
+    this.signs.set(spaces, delay === undefined ? undefined : this.now + delay);
+  }
+
   /** Move the buildings along with their tiles, or put them all back with null. */
   slideHoods(slides: Slide[] | null) {
     if (!slides && !this.sliding) return;
@@ -527,6 +547,7 @@ export class BoardScene {
       m.scale.set(home.sx * scale, home.sy * scale, home.sz * scale);
       m.material = this.fainter(opacity);
       m.castShadow = opacity > 0.6;
+      this.signs.slide(space, dx, dy, opacity < 0.95);
     }
     this.corners.forEach((m) => (m.material = this.fainter(slides ? 0.3 : 1)));
   }
@@ -661,6 +682,7 @@ export class BoardScene {
       board,
     );
     this.island = null;
+    this.signs.root.visible = false;
     this.intro = { show, onDone };
     return true;
   }
@@ -673,6 +695,9 @@ export class BoardScene {
     if (!i) return;
     this.intro = null;
     i.show.finish();
+    // The signs go up once the board has settled.
+    this.signs.root.visible = true;
+    this.signs.plant(this.now);
     this.setRatio(baseRatio());
     if (this.view) {
       this.viewKey = '';
@@ -692,6 +717,7 @@ export class BoardScene {
     this.party?.show.dispose();
     this.party = party && { show: new Fireworks(party), is: party };
     if (this.party) this.scene.add(this.party.show.root);
+    this.signs.root.visible = !party; // nothing is for sale any more
   }
   private stepParty(dt: number) {
     if (!this.party) return;
@@ -791,6 +817,7 @@ export class BoardScene {
   /** Bring houses waiting for the token forward, when its trip has been cut short. */
   private pull(ms: number) {
     for (const b of this.builds) if (b.start > this.now) b.start = Math.max(this.now, b.start - ms);
+    this.signs.pull(this.now, ms);
   }
   private ratio() {
     const { view } = this;
@@ -947,12 +974,30 @@ export class BoardScene {
     rig.marks = new Set();
   }
 
-  /** Snap the bars to match the game without animating (after an undo). */
-  jailMatch(occupied: boolean) {
+  /** Snap the jail to match the game without animating (on loading, or after an undo). */
+  jailMatch(at: Pt, cell: number, occupied: boolean) {
     const rig = this.jailRig;
-    if (!rig) return;
-    if (!occupied && rig.mode !== 'exit') rig.mode = 'gone';
-    if (occupied && rig.mode === 'gone') rig.mode = 'locked';
+    const leaving = rig?.mode === 'exit' && !rig.again;
+    if (occupied) {
+      if (rig && rig.mode !== 'gone' && !leaving) return;
+      this.jail(at, cell, 'static');
+      this.jailUp = 1;
+    } else if (rig && !leaving) {
+      rig.mode = 'gone';
+      this.jailUp = 0;
+    }
+  }
+
+  /** The jail itself stands on its corner only while someone is inside: it grows as the bars slam and shrinks as they lift. */
+  private stepJailHouse(dt: number) {
+    const house = this.corners[JAIL_CORNER];
+    if (!house) return;
+    const rig = this.jailRig;
+    const el = rig ? (this.now - rig.start) / 1000 : 0;
+    const wanted = !!rig && (rig.mode === 'locked' || (rig.mode === 'enter' && el >= 0) || (rig.mode === 'exit' && (rig.again || el < 0.45)));
+    this.jailUp = clamp01(this.jailUp + (wanted ? dt : -dt) / 0.45);
+    house.visible = this.jailUp > 0;
+    house.scale.setScalar(this.cornerSize * Math.max(0.001, smooth(this.jailUp)));
   }
 
   private stepJail() {
@@ -1168,7 +1213,8 @@ export class BoardScene {
   private loop(now: number) {
     this.raf = requestAnimationFrame(this.loop);
     // Scene time runs on its own clock so it can be slowed down or paused (Animation Lab).
-    const raw = Math.max(0, now - this.last) / 1000; // a frame's time can be from before `wake`
+    // A frame can carry a time from just before `wake`, so never run backwards.
+    const raw = Math.max(0, (now - this.last) / 1000);
     const real = Math.min(0.05, raw);
     this.last = now;
     // Trips are written at a gentler pace than they play.
@@ -1182,6 +1228,8 @@ export class BoardScene {
     for (const t of this.toks.values()) if (t !== this.drive?.tok) this.stepTok(t, dt);
     this.stepBuilds(dt);
     this.stepJail();
+    this.stepJailHouse(dt);
+    this.signs.step(dt, this.now, this.drive?.run.near ?? 0);
     this.stepParticles(dt);
     this.stepSkids(dt);
     this.stepDrive(dt, raw);

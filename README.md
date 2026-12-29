@@ -56,13 +56,15 @@ The map isn't just coloured squares. All 22 properties have their own building, 
 
 - 🏘️ **Eight neighbourhoods.** Each colour set is a different place, from a New England fishing village to San Francisco Victorians. The set's colour shows up in doors, awnings, trim and flags.
 - 🏔️ **A landscape in the middle.** The land matches the houses beside it: desert mesas by the adobe homes, a ski mountain by the luxury ones, a palm beach by the Miami hotels, all around one lake.
-- 🚗 **Street-level rides.** When one token moves forward, the camera swoops down and follows it from the side, around the corners and back up to the board. The car bounces along the road, the ship sails a canal, and the jet and helicopter take off and land.
+- 🚗 **Street-level rides.** When one token moves forward, the camera swoops down and chases it from just behind, around the corners and back up to the board. Faint lines on the street mark each space. The car bounces along the road, the ship sails a canal, and the jet and helicopter take off and land.
 - 🎣 **Signs of life.** Clouds drift, boats bob and the ski lift runs. Now and then something small happens: a skier carves down the mountain, someone lands a fish, or a deer steps out of the woods. Only one at a time, so you have to be looking.
 - 👆 **Never in the way.** Balances and buttons stay on screen the whole time, and a tap on the view skips ahead. You can slow every animation to half speed or double it under ⚙.
 
 <div align="center">
-<img src="docs/screenshots/drive.webp" alt="Animation: the camera drops from the board to the street, follows the red car past pink hotels, adobe villas and brick row houses, then rises back to the board" width="600">
+<img src="docs/screenshots/drive.webp" alt="Animation: the camera drops from the board to the street, chases the red car round the corner past For Sale signs and pink hotels, then rises back to the board" width="600">
 </div>
+
+A **For Sale** sign stands on every property nobody owns. Buy it, and the sign flips to **SOLD** and pops away.
 
 The buildings show what a property costs to buy, not its rent. Rent and house levels are on the tags beside each property.
 
