@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { BOARD, COLOR_HEX, DEEDS, DEED_BY_ID, DEED_SPACE, JAIL_SPACE } from '../data/game';
 import { ownedBy, standings, type GameState } from '../engine/engine';
+import { inmateSpot, jailed, visitorSpot } from './jailSpots';
 import { TokenSprite, restFacing } from './TokenSprite';
 import { takeBoard } from './warm';
 import type { BoardScene, Lot, Slide, TokenInfo, View } from './three/scene';
@@ -70,6 +71,12 @@ function street(board: HTMLElement, space: number): Point | null {
   const [px, py] = space % 9 ? [0, 0] : OUT[(sideOf(space) + 3) % 4]; // corners belong to two sides
   const d = (LOT / 2) * Math.max(c.w, c.h);
   return { ...c, x: c.x + (ox + px) * d, y: c.y + (oy + py) * d };
+}
+
+/** The way round the Jail corner while the impound stands on it. */
+function outside(board: HTMLElement): Point | null {
+  const c = centre(board, JAIL_SPACE);
+  return c && { ...c, ...visitorSpot(c) };
 }
 
 /** The color strip of every property, for its neighborhood to stand on. */
@@ -162,9 +169,18 @@ export const USE_3D = webglAvailable();
 
 /** Centre and diameter of each player's (invisible) token slot, for the 3D layer to aim at. */
 function tokenInfos(board: HTMLElement, state: GameState): TokenInfo[] {
+  // While the impound stands on the Jail corner, pieces there have places of their own.
+  const inside = state.players.filter(jailed);
+  const square = inside.length ? centre(board, JAIL_SPACE) : null;
+  const visiting = state.players.filter((p) => !p.bankrupt && p.position === JAIL_SPACE && !jailed(p));
+  const corner = (p: GameState['players'][number]) => {
+    if (!square || p.position !== JAIL_SPACE) return null;
+    return jailed(p) ? inmateSpot(square, inside.length, inside.indexOf(p)) : visitorSpot(square, visiting.indexOf(p));
+  };
   return state.players.map((p) => {
     const ghost = board.querySelector<HTMLElement>(`.tok[data-player="${p.id}"]`);
-    const at = ghost ? flat(board, ghost) : street(board, p.position);
+    const spot = corner(p);
+    const at = spot ?? (ghost ? flat(board, ghost) : street(board, p.position));
     return {
       id: p.id,
       token: p.token,
@@ -174,8 +190,9 @@ function tokenInfos(board: HTMLElement, state: GameState): TokenInfo[] {
       facing: restFacing(p.position),
       x: at?.x ?? 0,
       y: at?.y ?? 0,
-      size: ghost ? ghost.offsetWidth : 24,
+      size: spot?.size ?? (ghost ? ghost.offsetWidth : 24),
       visible: !p.bankrupt && !!ghost,
+      jailed: jailed(p),
     };
   });
 }
@@ -184,12 +201,8 @@ function tokenInfos(board: HTMLElement, state: GameState): TokenInfo[] {
 const owners = (state: GameState) => new Map(DEEDS.map((d) => [d.id, state.props[d.id].owner]));
 const owned = (state: GameState) => DEEDS.filter((d) => state.props[d.id].owner !== null).map((d) => d.id);
 
-/** Behind bars right now. Just visiting doesn't count, nor does someone who has since moved on. */
-const jailed = (p: GameState['players'][number]) => p.inJail && !p.bankrupt && p.position === JAIL_SPACE;
-
 export function useBoardFx(state: GameState, stamp: number, board: HTMLElement | null, picking = false) {
   const prevPos = useRef(state.players.map((p) => p.position));
-  const prevJail = useRef(state.players.map(jailed));
   const prevOwner = useRef(owners(state));
   const prevStamp = useRef(stamp);
   const [moves, setMoves] = useState<Move[]>([]);
@@ -260,6 +273,8 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         sc.setHoods(lots(board));
         const corner = centre(board, 0);
         if (corner) sc.setCorners(board.clientWidth / 2 - corner.w * 0.86, corner.w * 0.37);
+        const jail = centre(board, JAIL_SPACE);
+        if (jail) sc.setJail(jail, Math.min(jail.w, jail.h));
         sc.sync(tokenInfos(board, stateRef.current));
       };
       const party = () => {
@@ -301,8 +316,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         cancelIntro();
         prepare();
       }
-      const jailAt = centre(board, JAIL_SPACE);
-      if (jailAt) sc.jailMatch(jailAt, Math.min(jailAt.w, jailAt.h), stateRef.current.players.some(jailed));
+      sc.jail(stateRef.current.players.some(jailed), true);
       const ro = new ResizeObserver(fit);
       ro.observe(board);
       cleanup = () => {
@@ -355,18 +369,15 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
   useLayoutEffect(() => {
     const before = prevPos.current;
     prevPos.current = state.players.map((p) => p.position);
-    const wasJailed = prevJail.current;
     const had = prevOwner.current;
     prevOwner.current = owners(state);
-    prevJail.current = state.players.map(jailed);
     const forward = stamp > prevStamp.current;
     prevStamp.current = stamp;
     if (!forward) {
       scene.current?.stopDrive(); // undone
       release();
       scene.current?.setHomes(owned(state));
-      const jailAt = board && centre(board, JAIL_SPACE);
-      if (jailAt) scene.current?.jailMatch(jailAt, Math.min(jailAt.w, jailAt.h), state.players.some(jailed));
+      scene.current?.jail(state.players.some(jailed), true);
       return;
     }
 
@@ -407,7 +418,8 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
 
     if (sc && board) {
       for (const m of drives ? [] : newMoves) {
-        const pts = m.path.map((s) => street(board, s)).filter(Boolean) as Point[];
+        const pts = m.path
+          .map((s) => (s === JAIL_SPACE && state.players.some(jailed) ? outside(board) : street(board, s))).filter(Boolean) as Point[];
         sc.move(m.player, pts, m.fly);
       }
       const drop = (d: Omit<Drop, 'id'>, landed?: () => void) => {
@@ -452,18 +464,7 @@ export function useBoardFx(state: GameState, stamp: number, board: HTMLElement |
         // The neighbors celebrate once the last house has landed.
         sc.throwParty(group.color, moveTime + HOUSE_MS, give);
       }
-      const jailAt = centre(board, JAIL_SPACE);
-      const entered = state.players.some((p, i) => jailed(p) && !wasJailed[i]);
-      const left = state.players.some((p, i) => !jailed(p) && wasJailed[i]);
-      if (jailAt && entered) sc.jail(jailAt, Math.min(jailAt.w, jailAt.h), 'enter', moveTime);
-      else if (jailAt && left)
-        sc.jail(
-          jailAt,
-          Math.min(jailAt.w, jailAt.h),
-          'exit',
-          0,
-          state.players.some(jailed),
-        );
+      sc.jail(state.players.some(jailed));
       return;
     }
     if (newMoves.length) setMoves((m) => [...m, ...newMoves]);

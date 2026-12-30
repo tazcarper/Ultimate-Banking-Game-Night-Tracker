@@ -4,13 +4,14 @@ import { dressUp, homes, pale, wind } from './surfaces';
 import { FAR_FOG, SKY, LAP, Scenery, StreetDrive, at as roadAt, cornerModel, driveMs, routeTo, type Home, type TokenKind } from './drive';
 import { BOARD, DEED_SPACE, SET_MEMBERS, type ColorSet } from '../../data/game';
 import type { Sfx } from '../sound';
+import { Impound } from './impound';
 import { PACE, TRAVEL } from '../speed';
 import { landInSteps, landModel, type Land } from './land';
 import { Intro, Island } from './intro';
 import { LifeLayer } from './life';
 import { PARTY, BlockParty, type Street } from './party';
 import { Fireworks, type Party } from './celebrate';
-import { foldGear, glowTexture, houseModel, jailModel, puffTexture, tokenModel } from './models';
+import { foldGear, glowTexture, houseModel, puffTexture, tokenModel } from './models';
 
 /**
  * The 3D layer over the board. A perspective camera looks down at the same tilt as the DOM board, so the
@@ -42,6 +43,8 @@ export interface TokenInfo {
   y: number;
   size: number;
   visible: boolean;
+  /** Locked up, in the impound on the Jail corner. */
+  jailed: boolean;
 }
 
 /** The color strip a neighborhood stands on. `turn` (deg) points its front outward, 0 = towards the viewer. */
@@ -149,14 +152,12 @@ const ROLL = 700;
 const BURNOUT = 600;
 /** Extra time the jet spends on its take-off run and climb-out. */
 const TAKEOFF = 600;
-/** The padlock sits in the middle of the Jail square (offset so lock + shackle are centred). */
-const LOCK_Z = -0.1;
 const JAIL_DRIVE = 950;
 /** How long a building takes to light up, and to go dark, in seconds. */
 const LIGHTS_ON = 1.6;
 const LIGHTS_OFF = 0.7;
-/** The jail's place among the corner buildings. */
-const JAIL_CORNER = 1;
+/** How long a piece takes to hop out of the impound, in ms. */
+const FREED = 620;
 /** Unwrap `to` so that it is the closest angle (deg) to `from`. */
 const near = (from: number, to: number) => from + ((((to - from) % 360) + 540) % 360) - 180;
 
@@ -202,6 +203,10 @@ interface Tok {
   prevSpeed: number;
   smokeClock: number;
   grow: number;
+  /** The size it is drawn at, on its way to `info.size`. */
+  shown: number;
+  /** When it began to hop out of the impound, and from where. */
+  freed: { at: number; x: number; z: number } | null;
 }
 
 interface Particle {
@@ -277,17 +282,14 @@ export class BoardScene {
   private now = 0;
   onStep: () => void = () => {};
   onSound?: (s: 'honk' | 'horn' | 'clank' | 'click' | 'screech' | 'pop' | 'party') => void;
-  private cornerSize = 1;
-  /** How far the jail building has grown, 0 to 1. */
-  private jailUp = 0;
-  private jailRig: { g: THREE.Group; mode: 'enter' | 'locked' | 'exit' | 'gone'; start: number; again: boolean; marks: Set<string> } | null = null;
+  private impound: Impound | null = null;
   /** Called every few frames to pick up layout changes the app didn't re-render for. */
   provider?: () => TokenInfo[];
   private frame = 0;
   /** Playback speed (1 = normal): the player's choice, or the Animation Lab's. And pause, for the Lab. */
   timeScale = 1;
   paused = false;
-  /** Current scene time in ms; delays passed to build/jail are in scene time. */
+  /** Current scene time in ms; delays passed to build are in scene time. */
   get time() {
     return this.now;
   }
@@ -348,6 +350,7 @@ export class BoardScene {
       await pause();
     }
     this.addCorners();
+    this.setJail({ x: 0, y: 0 }, 1);
     await pause();
     this.island = new Island();
     const pieces = new THREE.Group();
@@ -392,6 +395,7 @@ export class BoardScene {
     this.blockParty?.dispose();
     this.glowGeo.dispose();
     this.island?.dispose();
+    this.impound?.dispose();
     this.party?.show.dispose();
     this.renderer.dispose();
   }
@@ -509,12 +513,11 @@ export class BoardScene {
     return m;
   }
 
-  /** The buildings on the four corner squares. `reach` is their distance from the middle, both ways. */
+  /** The buildings on the corner squares, except Jail's: see `setJail`. `reach` is their distance from the middle, both ways. */
   setCorners(reach: number, size: number) {
-    this.cornerSize = size;
     if (!this.corners.length) this.addCorners();
-    this.corners.forEach((m, side) => {
-      const turn = -side * 90 * D2R;
+    this.corners.forEach((m) => {
+      const turn = -m.userData.side * 90 * D2R;
       m.position.set(reach, 0, reach).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
       m.rotation.y = turn + 45 * D2R; // facing out over the corner
       m.scale.setScalar(size);
@@ -522,8 +525,9 @@ export class BoardScene {
   }
 
   private addCorners() {
-    this.corners = [0, 1, 2, 3].map((side) => {
+    this.corners = ([0, 2, 3] as const).map((side) => {
       const m = new THREE.Mesh(cornerModel(side), material);
+      m.userData.side = side;
       m.castShadow = m.receiveShadow = true;
       this.scene.add(m);
       return m;
@@ -674,6 +678,7 @@ export class BoardScene {
         this.toks.set(info.id, t);
       }
       if (t.info.color !== info.color) (t.ring.material as THREE.MeshBasicMaterial).color.set(info.color);
+      if (t.info.jailed && !info.jailed && info.visible && info.space === t.info.space && this.impound?.standing) t.freed = { at: this.now, x: t.px.x, z: t.pz.x };
       t.info = info;
     }
     for (const [id, t] of this.toks)
@@ -721,6 +726,8 @@ export class BoardScene {
       prevSpeed: 0,
       smokeClock: 0,
       grow: 1,
+      shown: info.size,
+      freed: null,
     };
   }
 
@@ -733,6 +740,8 @@ export class BoardScene {
     const t = this.toks.get(id);
     if (!t) return;
     t.trip = null;
+    t.freed = null;
+    t.shown = t.info.size;
     t.px = { x: this.wx(at.x), v: 0 };
     t.pz = { x: this.wz(at.y), v: 0 };
     t.heading = { x: facing, v: 0 };
@@ -949,13 +958,12 @@ export class BoardScene {
     const queue = new Map<number, number>();
     for (const t of this.toks.values()) {
       t.ring.visible = false;
-      if (t === d.tok || t.trip) continue;
+      if (t === d.tok || t.trip || t.info.jailed) continue;
       const n = queue.get(t.info.space) ?? 0;
       queue.set(t.info.space, n + 1);
       const kerb = roadAt((routeTo(t.info.space) + (n % 2 ? -1 : 1) * Math.ceil(n / 2) * 30 + LAP) % LAP, -31).multiplyScalar(k);
       t.root.position.lerp(kerb, clamp01(near * 1.5));
     }
-    if (this.jailRig) this.jailRig.g.visible = near < 0.3 && this.jailRig.mode !== 'gone';
 
     // A phone that can't keep up draws the drive a little less sharply.
     this.slow.frames++;
@@ -990,6 +998,7 @@ export class BoardScene {
   move(id: number, pts: Pt[], fly: boolean, onDone?: () => void) {
     const t = this.toks.get(id);
     if (!t || pts.length < 2) return onDone?.();
+    t.freed = null;
     if (this.drive) this.stopDrive();
     const steps = pts.length - 1;
     const token = t.info.token;
@@ -1039,158 +1048,33 @@ export class BoardScene {
     this.builds.push({ group, parts, x: at.x, z: at.y, size, start: this.now + delay, up, marks: new Set(), smokeClock: 0, onImpact, sound });
   }
 
+  /** The square that the impound stands on. */
+  setJail(at: Pt, size: number) {
+    if (!this.impound) this.scene.add((this.impound = new Impound(glowTexture())).root);
+    this.impound.place(this.wx(at.x), this.wz(at.y), size);
+  }
   /**
-   * Jail bars over the Jail cell. 'enter' slams the grate down and snaps a padlock shut;
-   * 'exit' unlocks it and lifts the bars away (then locks again if someone is still inside);
-   * 'static' just shows it locked (after a reload).
+   * The impound springs up when someone is locked up, and sinks away once the last one is out.
+   * `still` puts it as it should be without a show, on loading or after an undo.
    */
-  jail(at: Pt, cell: number, kind: 'enter' | 'exit' | 'static', delay = 0, stillInside = false) {
-    let rig = this.jailRig;
-    if (!rig) {
-      const g = jailModel();
-      g.visible = false;
-      this.scene.add(g);
-      rig = this.jailRig = { g, mode: 'gone', start: 0, again: false, marks: new Set() };
-    }
-    // The grate floats above the tokens; pull it towards the centre so that, seen through the
-    // perspective camera, it still sits squarely over the Jail cell.
-    const k = 1 - (0.55 * cell * 0.9) / this.camera.position.y;
-    rig.g.position.set(this.wx(at.x) * k, 0, this.wz(at.y) * k);
-    rig.g.scale.setScalar(cell * 0.9 * k);
-    if (kind === 'static') {
-      rig.mode = 'locked';
-      return;
-    }
-    let again = stillInside;
-    if (kind === 'enter' && rig.mode === 'locked') {
-      kind = 'exit'; // already locked: unlock and drop a fresh padlock on
-      again = true;
-    }
-    rig.mode = kind;
-    rig.again = kind === 'exit' && again;
-    rig.start = this.now + delay;
-    rig.marks = new Set();
+  jail(occupied: boolean, still = false) {
+    this.impound?.set(occupied, still);
   }
-
-  /** Snap the jail to match the game without animating (on loading, or after an undo). */
-  jailMatch(at: Pt, cell: number, occupied: boolean) {
-    const rig = this.jailRig;
-    const leaving = rig?.mode === 'exit' && !rig.again;
-    if (occupied) {
-      if (rig && rig.mode !== 'gone' && !leaving) return;
-      this.jail(at, cell, 'static');
-      this.jailUp = 1;
-    } else if (rig && !leaving) {
-      rig.mode = 'gone';
-      this.jailUp = 0;
-    }
-  }
-
-  /** The jail itself stands on its corner only while someone is inside: it grows as the bars slam and shrinks as they lift. */
-  private stepJailHouse(dt: number) {
-    const house = this.corners[JAIL_CORNER];
-    if (!house) return;
-    const rig = this.jailRig;
-    const el = rig ? (this.now - rig.start) / 1000 : 0;
-    const wanted = !!rig && (rig.mode === 'locked' || (rig.mode === 'enter' && el >= 0) || (rig.mode === 'exit' && (rig.again || el < 0.45)));
-    this.jailUp = clamp01(this.jailUp + (wanted ? dt : -dt) / 0.45);
-    house.visible = this.jailUp > 0;
-    house.scale.setScalar(this.cornerSize * Math.max(0.001, smooth(this.jailUp)));
-  }
-
-  private stepJail() {
-    const rig = this.jailRig;
-    if (!rig) return;
-    const { grate, lock, shackle } = rig.g.userData as { grate: THREE.Group; lock: THREE.Group; shackle: THREE.Group };
-    const once = (k: string, fn: () => void) => {
-      if (!rig.marks.has(k)) {
-        rig.marks.add(k);
-        fn();
+  private stepImpound(dt: number) {
+    const lot = this.impound;
+    if (!lot) return;
+    const near = this.drive?.run.near ?? 0;
+    const inside = [...this.toks.values()].filter((t) => t.info.jailed && t.info.visible);
+    if (near)
+      // The lot makes way for the road, and takes the pieces inside along.
+      for (const t of inside) {
+        const { x, z, k } = lot.streetSpot(t.px.x, t.pz.x, near);
+        t.root.position.set(x, lot.floor * k, z);
+        t.model.scale.multiplyScalar(k);
       }
-    };
-    const el = (this.now - rig.start) / 1000;
-    const S = rig.g.scale.x;
-    const X = rig.g.position.x;
-    const Z = rig.g.position.z;
-    const REST = 0.55;
-    const locked = () => {
-      rig.g.visible = true;
-      grate.position.y = REST;
-      grate.rotation.set(0, 0, 0);
-      lock.visible = true;
-      lock.position.set(0, REST + 0.06, LOCK_Z);
-      lock.rotation.set(0, 0, 0);
-      lock.scale.setScalar(1.5);
-      shackle.position.y = 0.01;
-      shackle.rotation.y = 0;
-    };
-    if (rig.mode === 'gone') {
-      rig.g.visible = false;
-      return;
-    }
-    if (rig.mode === 'locked') return locked();
-    if (el < 0) return;
-    if (rig.mode === 'enter') {
-      rig.g.visible = true;
-      // Grate slams down from above the camera's side, bounces, settles.
-      const f = clamp01(el / 0.3);
-      if (f < 1) grate.position.y = REST + (1 - f * f) * 3;
-      else {
-        once('slam', () => {
-          this.onSound?.('clank');
-          this.puff(X, 2, Z, { n: 14, ring: true, size: S * 0.12, spread: S * 1.3, up: 6, life: 0.6, color: '#d8cdb8' });
-        });
-        const k = el - 0.3;
-        grate.position.y = REST + Math.abs(Math.sin(k * 14)) * Math.exp(-k * 9) * 0.35;
-      }
-      grate.rotation.z = (1 - f) * 0.25;
-      // Padlock drops onto the front bar with its shackle open, then snaps shut.
-      const lk = clamp01((el - 0.42) / 0.2);
-      lock.visible = lk > 0;
-      lock.position.set(0, REST + 0.06 + (1 - lk * lk) * 1.2, LOCK_Z);
-      lock.scale.setScalar(1.5);
-      const shut = el > 0.78;
-      shackle.position.y = shut ? 0.01 : 0.12;
-      shackle.rotation.y = shut ? 0 : 0.9;
-      if (shut)
-        once('click', () => {
-          this.onSound?.('click');
-          this.puff(X + 0.55 * S, (REST + 0.1) * S, Z, { n: 5, ring: true, size: S * 0.05, spread: S * 0.4, up: 2, life: 0.35, color: '#ffe08a' });
-        });
-      const wob = shut ? Math.sin((el - 0.78) * 30) * Math.exp(-(el - 0.78) * 6) * 0.5 : 0;
-      lock.rotation.set(0, wob, 0);
-      if (el > 1.3) rig.mode = 'locked';
-      return;
-    }
-    // exit
-    rig.g.visible = true;
-    const shake = el < 0.3 ? Math.sin(el * 60) * 0.25 * (1 - el / 0.3) : 0;
-    lock.rotation.y = shake;
-    if (el > 0.3) {
-      once('unlock', () => this.onSound?.('click'));
-      shackle.position.y = 0.14;
-      shackle.rotation.y = 1.1;
-      const k = clamp01((el - 0.38) / 0.35);
-      lock.position.y = REST + 0.06 + Math.sin(k * Math.PI) * 0.3 - k * k * 0.5;
-      lock.position.z = LOCK_Z + k * 0.35;
-      lock.rotation.x = k * 2;
-      lock.scale.setScalar(Math.max(0.001, 1.5 * (1 - k)));
-    }
-    if (rig.again) {
-      if (el > 0.75) {
-        rig.mode = 'enter';
-        rig.start = this.now + 0 - 420; // skip the slam, drop a fresh padlock on
-        rig.marks = new Set(['slam']);
-      }
-      return;
-    }
-    const g = clamp01((el - 0.45) / 0.45);
-    if (g > 0) {
-      once('lift', () => this.onSound?.('clank'));
-      grate.position.y = REST + g * g * 3;
-      grate.rotation.z = -g * 0.3;
-    }
-    if (el > 0.95) rig.mode = 'gone';
+    const inmates = inside.map((t) => ({ id: t.info.id, x: t.root.position.x, z: t.root.position.z, size: t.shown * (near ? lot.streetSpot(0, 0, near).k : 1), moving: !!t.trip }));
+    const dim = this.sliding ? 0.3 : 1;
+    lot.step(dt, this.now / 1000, near, inmates, this.fainter(dim), dim, (s) => this.onSound?.(s));
   }
 
   private skids: { mesh: THREE.Mesh; age: number }[] = [];
@@ -1325,13 +1209,12 @@ export class BoardScene {
     if (this.provider && this.frame++ % 6 === 0) this.sync(this.provider());
     for (const t of this.toks.values()) if (t !== this.drive?.tok) this.stepTok(t, dt);
     this.stepBuilds(dt);
-    this.stepJail();
     this.stepHomes(dt);
     this.stepBlockParty(dt);
-    this.stepJailHouse(dt);
     this.stepParticles(dt);
     this.stepSkids(dt);
     this.stepDrive(dt, raw);
+    this.stepImpound(dt);
     this.stepParty(dt);
     if (this.intro && !this.intro.show.step(dt)) this.stopIntro();
     this.alive?.step(this.paused ? 0 : real, this.camera, this.landscape?.parent ? this.landscape : null, this.drive?.run.near ?? 0, raw);
@@ -1356,7 +1239,10 @@ export class BoardScene {
   private stepTok(t: Tok, dt: number) {
     const { info } = t;
     t.root.visible = info.visible || !!t.trip;
-    const size = info.size;
+    // Pieces in the impound make room for each other, so their size changes: gently.
+    t.shown = lerp(t.shown, info.size, Math.min(1, dt * 9));
+    const size = t.shown;
+    const floor = info.jailed && this.impound ? this.impound.floor : 0;
     t.model.scale.setScalar(size * 0.95);
     const idle = (this.now / 1000 + t.phase) * Math.PI * 2;
     let targetX = this.wx(info.x);
@@ -1625,6 +1511,8 @@ export class BoardScene {
             if (!trip.landed) this.land(t, trip, false);
           }
         }
+        // Over the fence of the impound, for the two that stay on the ground.
+        if (info.jailed && (info.token === 'car' || info.token === 'ship')) height += Math.sin(Math.PI * clamp01((u - 0.7) / 0.3)) * size * 1.1;
         // Momentum: the token is a mass pulled along by its point on the path through a spring,
         // so it builds up speed, swings wide through corners, carries on a touch past the stop
         // and settles back. It faces the way it is actually travelling.
@@ -1683,6 +1571,16 @@ export class BoardScene {
         t.trip = null;
         trip.onDone?.();
       }
+    } else if (t.freed) {
+      // Let go: a hop out over the fence.
+      const u = clamp01((this.now - t.freed.at) / FREED);
+      t.px = { x: lerp(t.freed.x, targetX, smooth(u)), v: 0 };
+      t.pz = { x: lerp(t.freed.z, targetZ, smooth(u)), v: 0 };
+      height = Math.sin(Math.PI * u) * size * 1.1;
+      if (u >= 1) {
+        t.freed = null;
+        this.thump(t);
+      }
     } else {
       spring(t.px, targetX, dt, 4, 0.8);
       spring(t.pz, targetZ, dt, 4, 0.8);
@@ -1740,7 +1638,7 @@ export class BoardScene {
       }
     }
 
-    t.root.position.set(t.px.x, 0, t.pz.x);
+    t.root.position.set(t.px.x, floor, t.pz.x);
     t.root.rotation.y = -t.heading.x * D2R;
     // The champion's piece hops for joy: two hops, then a rest.
     const beat = (this.now / 1000) % 3.2;
