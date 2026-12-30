@@ -725,11 +725,11 @@ export class StreetDrive {
   }
 }
 
-/** What stands on each corner square, front towards +z. Side 0 GO, 1 Jail, 2 Free Parking, 3 Go to Jail. */
-export function cornerModel(side: number): THREE.BufferGeometry {
-  const k = new Kit(['#d8372f', '#f39a1f', '#2f7fd8', '#2456c8'][side]);
+/** What stands on the corner squares, front towards +z. Side 0 GO, 2 Free Parking, 3 Go to Jail. Jail is in impound.ts. */
+export function cornerModel(side: 0 | 2 | 3): THREE.BufferGeometry {
+  const k = new Kit({ 0: '#d8372f', 2: '#2f7fd8', 3: '#2456c8' }[side]);
   k.wall = 'brick';
-  k.paint({ '#a9a59b': 'stone', '#959187': 'stone', '#d9d4c8': 'stucco', '#b9b3a5': 'stucco', '#8d9296': 'metal' });
+  k.paint({ '#d9d4c8': 'stucco', '#b9b3a5': 'stucco', '#8d9296': 'metal' });
   if (side === 0) {
     // A starting arch with checkered trim and flags.
     for (const x of [-0.46, 0.46]) {
@@ -741,21 +741,6 @@ export function cornerModel(side: number): THREE.BufferGeometry {
     for (const face of [-1, 1]) for (let i = 0; i < 14; i++) k.box(0.075, 0.045, 0.012, i % 2 ? '#20242e' : '#ffffff', -0.49 + i * 0.075, 0.85, face * 0.084);
     k.tree(-0.78, -0.1, 0.34);
     k.tree(0.76, -0.1, 0.34);
-  } else if (side === 1) {
-    // Jail: a stone block with barred windows, a wall and two watchtowers.
-    k.box(0.9, 0.62, 0.5, '#a9a59b', 0, 0, -0.1);
-    k.merlons(0.9, 0, 0.62, 0.13, '#a9a59b', 7);
-    for (const y of [0.16, 0.4]) for (const x of [-0.28, 0, 0.28]) {
-      if (y < 0.2 && x === 0) continue;
-      k.box(0.15, 0.13, 0.02, '#2a2e38', x, y, 0.155);
-      for (const b of [-0.045, 0, 0.045]) k.box(0.012, 0.13, 0.02, '#cfd3d9', x + b, y, 0.165);
-    }
-    k.door(0, 0.155, 0.15, 0.24, 0, '#6f6b63');
-    for (const x of [-0.6, 0.6]) {
-      k.cyl(0.11, 0.78, '#959187', x, 0, 0.1);
-      k.cyl(0.15, 0.14, '#f3efe4', x, 0.78, 0.1);
-      k.cone(0.18, 0.15, k.accent, x, 0.92, 0.1);
-    }
   } else if (side === 2) {
     // Free Parking: an open two-deck garage with a tall P sign.
     for (const y of [0, 0.26, 0.52]) k.box(1.1, 0.05, 0.56, '#d9d4c8', 0, y, -0.08);

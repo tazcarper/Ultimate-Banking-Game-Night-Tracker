@@ -791,6 +791,13 @@ h3 {
   --cx: -1;
   --cy: -1;
 }
+/* The impound stands here while someone is in. */
+.three .cell.jail > :is(.cell-icon, .cell-label) {
+  transition: opacity 0.3s;
+}
+.three .cell.jail.occupied > :is(.cell-icon, .cell-label) {
+  opacity: 0;
+}
 .cell.goToJail {
   --cx: 1;
   --cy: -1;

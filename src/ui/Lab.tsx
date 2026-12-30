@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { initialState } from '../engine/engine';
 import { Board } from './Board';
 import { walkPath } from './BoardFx';
+import { inmateSpot } from './jailSpots';
 import { TOKENS } from './common';
 import { isMuted, play, setMuted } from './sound';
 import { TokenSprite, restFacing } from './TokenSprite';
@@ -29,7 +30,7 @@ const SCENARIOS: Record<string, Scenario> = {
   idle: { kind: 'idle', label: 'Idle on its turn (all four)' },
   build: { kind: 'build', label: 'House build (levels 1 to 5)' },
   crumble: { kind: 'crumble', label: 'House knocked down a level' },
-  jail: { kind: 'jail', label: 'Jail bars: lock, then unlock' },
+  jail: { kind: 'jail', label: 'Jail: the impound fills up, then empties' },
 };
 
 const SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.5];
@@ -125,6 +126,7 @@ export function Lab() {
         y: c.y,
         size: Math.min(c.w, c.h) * 0.5,
         visible,
+        jailed: false,
       };
     };
 
@@ -162,14 +164,21 @@ export function Lab() {
         await waitScene(2400);
         return;
       }
-      const at = centreOf(bd, 9)!;
-      setStatus('Locking up');
-      sc.jail(at, Math.min(at.w, at.h), 'enter', 0);
-      await waitScene(2200);
-      if (cancelled) return;
-      setStatus('Unlocking');
-      sc.jail(at, Math.min(at.w, at.h), 'exit', 0, false);
-      await waitScene(1800);
+      // One to four pieces locked up in turn, then let go again.
+      const square = centreOf(bd, 9)!;
+      const hold = (count: number) =>
+        order.map((_, k): TokenInfo => {
+          const info = infoFor(k, 9, k < count, false);
+          return k < count ? { ...info, ...inmateSpot(square, count, k), jailed: true } : info;
+        });
+      sc.setJail(square, Math.min(square.w, square.h));
+      for (const count of [1, 2, 3, 4, 3, 2, 1, 0]) {
+        setStatus(count ? `${count} in the impound` : 'Everyone is out');
+        sc.jail(count > 0);
+        sc.sync(hold(count));
+        await waitScene(1300);
+        if (cancelled) return;
+      }
     }
 
     (async () => {

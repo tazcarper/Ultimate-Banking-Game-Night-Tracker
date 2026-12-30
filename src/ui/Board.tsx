@@ -4,6 +4,7 @@ import { rentFor, type GameState } from '../engine/engine';
 import { useBoardFx } from './BoardFx';
 import { HouseIcon } from './common';
 import type { BoardPicking } from './Picking';
+import { jailed } from './jailSpots';
 import { TokenSprite, restFacing } from './TokenSprite';
 
 /** Grid position of each of the 36 spaces on a 10×10 ring (GO bottom-right, clockwise). */
@@ -99,7 +100,7 @@ export function Board({
               <button
                 key={i}
                 data-space={i}
-                className={`cell special ${space.kind} ${corner ? 'corner' : `side-${Math.floor(i / 9)}`}`}
+                className={`cell special ${space.kind} ${space.kind === 'jail' && state.players.some(jailed) ? 'occupied' : ''} ${corner ? 'corner' : `side-${Math.floor(i / 9)}`}`}
                 style={style}
                 onClick={() => onSpace(i)}
                 aria-label={s.label}
