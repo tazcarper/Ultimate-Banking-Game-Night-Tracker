@@ -491,11 +491,18 @@ h3 {
 .board-stage {
   position: relative;
   width: 100%;
-  max-width: min(100%, calc((100dvh - 150px) / 0.91));
+  /* --kerb: room for pieces visiting Jail, which park to the left of the board (see jailSpots.ts). */
+  --kerb: max(0px, 3.8vw - 13px);
+  max-width: min(100% - 2 * var(--kerb), (100dvh - 150px) / 0.91);
   min-width: 300px;
   margin: 0 auto;
   aspect-ratio: 1 / 0.91; /* leaning back, the board looks shorter than it is wide */
   perspective: var(--eye, none);
+}
+@media (min-width: 1000px) {
+  .board-stage {
+    --kerb: 0px; /* the column gap is enough */
+  }
 }
 .board {
   translate: 0 0 var(--back, 0);

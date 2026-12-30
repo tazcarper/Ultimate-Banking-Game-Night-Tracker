@@ -17,7 +17,9 @@ describe('places on the Jail corner', () => {
   it('fills bays in the same order whether three or four are in', () => {
     for (const i of [0, 1, 2]) expect(bayOf(3, i)).toEqual(bayOf(4, i));
   });
-  it('keeps visitors apart from each other', () => {
-    expect(visitorSpot(square, 1).x - visitorSpot(square, 0).x).toBeGreaterThan(visitorSpot(square).size);
+  it('keeps visitors outside the fence, and apart from each other', () => {
+    const { x, size } = visitorSpot(square);
+    expect(x + size / 2).toBeLessThan(50 + LOT_SHIFT * 100 - (LOT_WIDTH * 100) / 2);
+    expect(visitorSpot(square, 0).y - visitorSpot(square, 1).y).toBeGreaterThan(size);
   });
 });
