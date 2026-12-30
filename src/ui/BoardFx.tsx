@@ -176,6 +176,7 @@ function tokenInfos(board: HTMLElement, state: GameState): TokenInfo[] {
       y: at?.y ?? 0,
       size: ghost ? ghost.offsetWidth : 24,
       visible: !p.bankrupt && !!ghost,
+      jailed: jailed(p),
     };
   });
 }

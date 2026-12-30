@@ -4,6 +4,7 @@ import { dressUp, homes, pale, wind } from './surfaces';
 import { FAR_FOG, SKY, LAP, Scenery, StreetDrive, at as roadAt, cornerModel, driveMs, routeTo, type Home, type TokenKind } from './drive';
 import { BOARD, DEED_SPACE, SET_MEMBERS, type ColorSet } from '../../data/game';
 import type { Sfx } from '../sound';
+import { IDEAS, SPOT, type Idea } from './jailIdeas';
 import { PACE, TRAVEL } from '../speed';
 import { landInSteps, landModel, type Land } from './land';
 import { Intro, Island } from './intro';
@@ -42,6 +43,7 @@ export interface TokenInfo {
   y: number;
   size: number;
   visible: boolean;
+  jailed?: boolean;
 }
 
 /** The color strip a neighborhood stands on. `turn` (deg) points its front outward, 0 = towards the viewer. */
@@ -1054,6 +1056,7 @@ export class BoardScene {
     }
     // The grate floats above the tokens; pull it towards the centre so that, seen through the
     // perspective camera, it still sits squarely over the Jail cell.
+    this.jailCell = { x: this.wx(at.x), z: this.wz(at.y), size: cell };
     const k = 1 - (0.55 * cell * 0.9) / this.camera.position.y;
     rig.g.position.set(this.wx(at.x) * k, 0, this.wz(at.y) * k);
     rig.g.scale.setScalar(cell * 0.9 * k);
@@ -1087,7 +1090,9 @@ export class BoardScene {
   }
 
   /** The jail itself stands on its corner only while someone is inside: it grows as the bars slam and shrinks as they lift. */
+  private jailCell = { x: 0, z: 0, size: 1 };
   private stepJailHouse(dt: number) {
+    if (IDEAS[this.ideaName] && this.corners[JAIL_CORNER]) return void (this.corners[JAIL_CORNER].visible = false);
     const house = this.corners[JAIL_CORNER];
     if (!house) return;
     const rig = this.jailRig;
@@ -1098,9 +1103,24 @@ export class BoardScene {
     house.scale.setScalar(this.cornerSize * Math.max(0.001, smooth(this.jailUp)));
   }
 
+  private idea: Idea | null = null;
+  private ideaName = new URLSearchParams(location.search).get('jail') ?? '';
   private stepJail() {
     const rig = this.jailRig;
     if (!rig) return;
+    const make = IDEAS[this.ideaName];
+    if (make) {
+      if (!this.idea) this.scene.add((this.idea = make()).g);
+      const c = this.jailCell;
+      const S = c.size * 0.83;
+      this.idea.g.visible = rig.mode !== 'gone';
+      this.idea.g.position.set(c.x + c.size * 0.085, 0, c.z - c.size * 0.085);
+      this.idea.g.scale.setScalar(S);
+      this.idea.step(this.now / 1000);
+      rig.g.visible = false;
+      if (rig.mode === 'enter' && this.now - rig.start > 1300) rig.mode = 'locked';
+      return;
+    }
     const { grate, lock, shackle } = rig.g.userData as { grate: THREE.Group; lock: THREE.Group; shackle: THREE.Group };
     const once = (k: string, fn: () => void) => {
       if (!rig.marks.has(k)) {
@@ -1356,7 +1376,30 @@ export class BoardScene {
   private stepTok(t: Tok, dt: number) {
     const { info } = t;
     t.root.visible = info.visible || !!t.trip;
-    const size = info.size;
+    let size = info.size;
+    let base = 0;
+    const inside = info.jailed && SPOT[this.ideaName] && !t.trip;
+    if (inside) {
+      const all = [...this.toks.values()].filter((o) => o.info.jailed);
+      const n = all.length;
+      const i = all.indexOf(t);
+      const c = this.jailCell;
+      const S = c.size * 0.83;
+      const [x, z, room] = SPOT[this.ideaName];
+      const q = room * 0.26;
+      const [ox, oz] = n === 1 ? [0, 0] : n === 2 ? [[-q, 0], [q, 0]][i] : [[-q, -q], [q, -q], [-q, q], [q, q]][i];
+      info.x = c.x + c.size * 0.085 + (x + ox) * S + this.w / 2;
+      info.y = c.z - c.size * 0.085 + (z + oz) * S + this.h / 2;
+      size = info.size = room * S * (n === 1 ? 0.78 : 0.5);
+      base = (this.idea?.floor ?? 0) * S;
+    } else if (info.space === 9 && !t.trip && this.idea?.g.visible) {
+      const c = this.jailCell; // visitors: out in the corner
+      const here = [...this.toks.values()].filter((o) => o.info.space === 9 && !o.info.jailed && o.info.visible);
+      const i = here.indexOf(t);
+      info.x = c.x + c.size * (-0.35 + i * 0.3) + this.w / 2;
+      info.y = c.z + c.size * 0.37 + this.h / 2;
+      size = info.size = c.size * 0.27;
+    }
     t.model.scale.setScalar(size * 0.95);
     const idle = (this.now / 1000 + t.phase) * Math.PI * 2;
     let targetX = this.wx(info.x);
@@ -1740,7 +1783,7 @@ export class BoardScene {
       }
     }
 
-    t.root.position.set(t.px.x, 0, t.pz.x);
+    t.root.position.set(t.px.x, base, t.pz.x);
     t.root.rotation.y = -t.heading.x * D2R;
     // The champion's piece hops for joy: two hops, then a rest.
     const beat = (this.now / 1000) % 3.2;
@@ -1800,7 +1843,7 @@ export class BoardScene {
     ring.visible = info.current && !trip;
     if (ring.visible) {
       const k = ((this.now / 1000 + t.phase) % 1.6) / 1.6;
-      ring.scale.setScalar(size * (0.85 + k * 0.6));
+      ring.scale.setScalar(size * (0.85 + k * 0.6) * (inside ? 0.82 : 1));
       (ring.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - k);
     }
   }
