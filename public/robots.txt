@@ -1,0 +1,6 @@
+# Search engines and AI assistants are welcome. Game pages stay out of results through a
+# noindex header (vercel.json), which crawlers can only see if they aren't blocked here.
+User-agent: *
+Allow: /
+
+Sitemap: https://game-night-banker.vercel.app/sitemap.xml

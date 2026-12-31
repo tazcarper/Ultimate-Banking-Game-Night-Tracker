@@ -8,6 +8,7 @@ import { Local } from './local';
 import logo from './logo.svg';
 import { navigate } from './router';
 import { play } from './sound';
+import { HOME_TITLE } from './title';
 import { TokenSprite } from './TokenSprite';
 import { warmBoardSoon } from './warm';
 
@@ -40,7 +41,7 @@ export function Home() {
   const [confirm, setConfirm] = useState<string | null>(null);
 
   useEffect(() => {
-    document.title = 'Game Night Banker';
+    document.title = HOME_TITLE;
   }, []);
   // Every game needs the 3D board, so it is made behind the scenes.
   useEffect(warmBoardSoon, []);
@@ -120,9 +121,9 @@ export function Home() {
   return (
     <div className="setup home retro">
       <header className="hm-hero">
-        <h1 className="hm-title">
+        <div className="hm-title">
           <img className="hm-logo" src={logo} alt="Game Night Banker" width="800" height="614" />
-        </h1>
+        </div>
         <p className="hm-tag">The fan-made bank for the Ultimate Banking board game</p>
       </header>
 
