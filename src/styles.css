@@ -3650,3 +3650,62 @@ h3 {
     font-size: 1.7rem;
   }
 }
+
+/* ---------- Guide under the home page (plain HTML in index.html) ---------- */
+#root:empty {
+  min-height: 100dvh;
+}
+.in-app #guide {
+  display: none;
+}
+#guide {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 40px 20px 48px;
+  line-height: 1.55;
+}
+#guide h1,
+#guide h2 {
+  font-family: 'Rockwell', 'Roboto Slab', 'Zilla Slab', Georgia, serif;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+#guide h1 {
+  padding-top: 40px;
+  border-top: 1px solid var(--line);
+  font-size: 1.6rem;
+}
+#guide h2 {
+  margin-top: 32px;
+  font-size: 1.15rem;
+  color: var(--gold);
+}
+#guide img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+#guide li {
+  margin: 6px 0;
+}
+#guide details {
+  border-bottom: 1px solid var(--line);
+}
+#guide summary {
+  padding: 12px 0;
+  font-weight: 650;
+  cursor: pointer;
+}
+#guide details p {
+  margin-top: 0;
+}
+#guide footer {
+  margin-top: 32px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+#guide a {
+  color: var(--gold);
+}

@@ -4,11 +4,104 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0b1220" />
-    <title>Game Night Banker</title>
+    <title>Game Night Banker: Unofficial App for Monopoly Ultimate Banking</title>
+    <meta name="description" content="Free, fan-made banking app for the Monopoly Ultimate Banking board game. Tracks balances, rent, Event cards and auctions in your browser, in place of the banking unit. Not affiliated with Hasbro." />
+    <link rel="canonical" href="https://game-night-banker.vercel.app/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Game Night Banker" />
+    <meta property="og:title" content="Game Night Banker" />
+    <meta property="og:description" content="A free, fan-made scorekeeper that does the banking unit's job for the Monopoly Ultimate Banking board game. Unofficial, and you need the board game to play." />
+    <meta property="og:url" content="https://game-night-banker.vercel.app/" />
+    <meta property="og:image" content="https://game-night-banker.vercel.app/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Game Night Banker logo beside the app running on a laptop" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Game Night Banker",
+        "url": "https://game-night-banker.vercel.app/",
+        "image": "https://game-night-banker.vercel.app/og.jpg",
+        "description": "Unofficial, fan-made scorekeeping app that does the electronic banking unit's job for the Monopoly Ultimate Banking board game. A copy of the board game is required.",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript and a modern web browser",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "sameAs": "https://github.com/tazcarper/Ultimate-Banking-Game-Night-Tracker"
+      }
+    </script>
+    <script>
+      // The guide below the app belongs to the home page only. App.tsx keeps this class up to date.
+      if (location.pathname !== '/' || /^#(\/.|lab)/.test(location.hash)) document.documentElement.classList.add('in-app');
+    </script>
     <meta name="claude:search" content="A digital banker for a board game night: tap the space a player landed on to buy property, pay rent, play Event cards, run timed auctions and settle debts. Dark game-style interface with a board map, player balance tiles, flying coins and a rent ladder. Like an electronic banking unit or score keeper for a property trading game." />
   </head>
   <body>
     <div id="root"></div>
+    <!-- Plain HTML, not React: many AI crawlers don't run JavaScript, so this is all they can read. -->
+    <main id="guide">
+      <h1>A free banking app for the Monopoly Ultimate Banking board game</h1>
+      <p>
+        Game Night Banker is an unofficial, fan-made scorekeeper that runs in your browser. It does the job of the
+        electronic banking unit: it keeps every player's balance, who owns what, and the rent level of each property.
+        You still play on your own board, with the real dice, tokens and cards.
+      </p>
+      <p><strong>It doesn't replace the game.</strong> You need a copy of the Monopoly Ultimate Banking board game to play.</p>
+      <img src="/app-laptop.webp" alt="Game Night Banker on a laptop, with four players' balances beside a map of the board" width="1200" height="750" loading="lazy" />
+
+      <h2>How it works</h2>
+      <ol>
+        <li>Set up the board as usual, and leave the banking unit in the box.</li>
+        <li>Start a game here and pick 2 to 4 tokens. Everyone begins with M1,500.</li>
+        <li>Roll the dice and move your token on the real board.</li>
+        <li>Tap the space you landed on instead of scanning a card. The app handles buying, rent and rent levels.</li>
+      </ol>
+
+      <h2>What it keeps track of</h2>
+      <ul>
+        <li>Balances, property owners and all five rent levels</li>
+        <li>All 23 Event cards, which you can search by name or effect</li>
+        <li>Timed auctions, color set bonuses, Jail and passing GO</li>
+        <li>Debts, bankruptcy and the final ranking</li>
+        <li>Every action, so you can undo a mistake</li>
+      </ul>
+
+      <h2>Common questions</h2>
+      <details>
+        <summary>Can I play Monopoly Ultimate Banking if the banking unit is broken or missing?</summary>
+        <p>Yes. If you have the board, dice, tokens and cards, this app can do the unit's bookkeeping. Nothing needs to be scanned.</p>
+      </details>
+      <details>
+        <summary>Is it free, and do I need to install anything?</summary>
+        <p>It's free, with no ads and no account. It opens in a web browser on a phone, tablet or laptop, so there's nothing to install.</p>
+      </details>
+      <details>
+        <summary>Does every player need a phone?</summary>
+        <p>No. One device on the table is enough. If others want to follow along, share the game's three-word code.</p>
+      </details>
+      <details>
+        <summary>Which edition does it work with?</summary>
+        <p>It's built for the 2015 US edition of Monopoly Ultimate Banking, with its 22 properties and 23 Event cards. Property names differ in other countries' editions. It isn't made for other Monopoly games, such as Electronic Banking.</p>
+      </details>
+      <details>
+        <summary>Is this an official Monopoly or Hasbro app?</summary>
+        <p>No. It's a non-commercial fan project, and Hasbro has no part in it.</p>
+      </details>
+
+      <footer>
+        <p>
+          Game Night Banker is not affiliated with, endorsed by, sponsored by or approved by Hasbro, Inc. MONOPOLY and
+          the Ultimate Banking name are trademarks of Hasbro, Inc., used here only to identify the board game this app works with.
+        </p>
+        <p><a href="https://github.com/tazcarper/Ultimate-Banking-Game-Night-Tracker">Source code and full guide on GitHub</a></p>
+      </footer>
+    </main>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

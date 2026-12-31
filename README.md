@@ -2,7 +2,9 @@
 
 # 🎩 Game Night Banker
 
-**The banker for your Ultimate Banking game night, running in any browser.**
+**A free, fan-made banking app for the Monopoly Ultimate Banking board game, running in any browser.**
+
+### [▶ Open the app](https://game-night-banker.vercel.app/)
 
 Keep every balance, deed and rent level on a phone, tablet or laptop, without the beeping box in the middle of the table.
 
@@ -21,7 +23,7 @@ Keep every balance, deed and rent level on a phone, tablet or laptop, without th
 
 The **MONOPOLY Ultimate Banking** board game comes with an electronic banking unit. You tap cards on it to pay rent, buy property and play Event cards. It works, but batteries die and the screen is small. Having one box in the middle of the table also means everyone keeps leaning over to read it.
 
-**Game Night Banker** is a fan-made web app that does the unit's job. You still play on the real board, roll the real dice and move the real tokens. Instead of scanning a card, you **tap the space you landed on**, and the app takes care of the money, ownership and rent levels.
+**Game Night Banker** is a fan-made web app that does the unit's job. You still play on the real board, roll the real dice and move the real tokens. Instead of scanning a card, you **tap the space you landed on**, and the app takes care of the money, ownership and rent levels. That also makes it handy if your banking unit is broken or missing.
 
 > [!IMPORTANT]
 > **This is a score tracker, not a game.** You need a copy of the board game to play, with its real board, dice and tokens. The 3D board on screen is a map of the one on your table, and the app only replaces the banking unit's bookkeeping.
@@ -195,6 +197,10 @@ The repo is set up for **Vercel** (`vercel.json`). Import it at [vercel.com/new]
 2. Redeploy.
 
 Without those variables, or on any static host serving `dist/`, the app still works and keeps games on each device. Games can only be opened with their code: there is no list of games on the server, and the codes are random (about 3.4 million combinations). Games that haven't been played for 90 days are cleared out.
+
+### 🔎 Search and AI assistants
+
+What search engines and AI assistants read is plain HTML in `index.html`: the page title, the description and the guide under the home screen. Many AI crawlers don't run JavaScript, so keep that text there rather than in React. Game pages (`/game/...`) are kept out of search results by a `noindex` header in `vercel.json`. If the app moves to another address, update it in `index.html`, `public/robots.txt` and `public/sitemap.xml`.
 
 ### 🤝 Contributing
 
